@@ -1,5 +1,8 @@
 # Arrow Builder for After Effects
 
+**Created** November 29, 2026  
+**Last updated** December 4, 2026
+
 Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head follows the shaft and turns along the path.
 
 ## Install
