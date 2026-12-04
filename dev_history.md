@@ -1,0 +1,36 @@
+# Arrow Builder development history
+
+Arrow Builder was created on November 29, 2026. This history follows the `Modification number` in `Arrow Builder.jsx` within version 1.0. Entries group related revisions and record user-visible features, workflow changes, and interface updates.
+
+## November 29, 2026 · Creation and initial build
+
+- Created a dockable After Effects ScriptUI panel that turns an open Bézier path on a shape layer into an editable arrow.
+- Added eight built-in arrowhead styles, path-following position and rotation, and the ability to swap the head on an existing arrow.
+- Added Effect Controls for size, progress, and stroke styling. Progress drives the shaft draw-on and the head’s movement together.
+- Added independent shaft and arrowhead animation buttons and a **Delete Last Arrow** button.
+
+## Modifications 22–26 · Size, animation, and built-in styles
+
+- Normalized the default **Arrowhead Size** display from 157.3% to 100% while preserving the starting size. Removed the Wave and Dashes controls.
+- Added **Animate Progress** and **Remove All Animation**. Renamed the independent presets **Animate Shaft Only** and **Animate Arrowhead Only** and made the three animation presets replace one another’s keys.
+- Replaced sampled arrowhead Position and Rotation keys with two **Arrowhead Progress** keyframes. The head follows the path while the shaft stays fully drawn.
+- Expanded to 15 built-in styles with Square, Open Diamond, Stealth, Curved Arrowhead, Harpoon, Crosshair, and Asterisk.
+
+## Modifications 27–33 · Batch building and editing
+
+- Added builds from selected open paths or whole shape layers across one or more layers. Each path gets its own arrow layer. Partial builds preserve unconverted artwork.
+- Replaced **Delete Last Arrow** with **Delete Last Build** to remove the latest batch and restore its source-path visibility.
+- Enabled all animation presets and animation reset across multiple selected arrow layers. Each preset starts at its layer’s In Point.
+- Added numbered layer names. For one source layer, the bottommost eligible path in **Contents** becomes the topmost generated arrow and receives the suffix `_01`.
+- Enabled **Build Arrow** to replace head styles on multiple selected arrow layers while preserving their animation.
+
+## Modifications 34–39 · Custom arrowheads
+
+- Added **Custom Arrowhead…**, initially with a Project-panel picker for imported SVG footage and compositions.
+- Switched the picker to artwork layers in the active composition, including shape, text, footage, and precomp layers. Arrow Builder duplicates the artwork, attaches it at its Anchor Point, and hides the original layer.
+- Added a Fill effect that follows the shaft’s stroke color.
+- Refined custom-head sizing while keeping **Arrowhead Size** at a visible default of 100%. Modification 39 increases the custom head’s default size by 25% over modification 38.
+
+## Updating this history
+
+Update this file in the same commit as every newly published script version or modification. Add an entry with the publication date and modification number, then summarize feature additions, behavior changes, and UI changes. For a maintenance-only release, record the version and that it contains no user-facing changes. Keep troubleshooting notes out of this history.
