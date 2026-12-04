@@ -1,11 +1,11 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 33
+// Modification number: 39
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
-// - Editable shaft and 15 built-in arrowhead styles.
+// - Editable shaft, 15 built-in arrowhead styles, and custom artwork from layers in the active composition.
 // - Replaces the head artwork in a selected Arrow Builder layer.
 // - Matches the source path's solid stroke color when available.
 // - Keyframeable Arrowhead Size slider relative to shaft stroke width, defaulting to 100%.
@@ -34,6 +34,8 @@
     var STROKE_WIDTH = "ADBE Vector Stroke Width";
     var DEFAULT_STROKE_WIDTH = 4;
     var BASE_HEAD_SCALE = 157.3;
+    var CUSTOM_HEAD_SCALE_MULTIPLIER = 2.10;
+    var CUSTOM_HEAD_TAG = "Arrow Builder: Custom Arrowhead";
     var HEAD_ARTWORK = "Arrowhead Artwork";
     var FILL = "ADBE Vector Graphic - Fill";
     var FILL_COLOR = "ADBE Vector Fill Color";
@@ -448,6 +450,153 @@
         return null;
     }
 
+    function customHeadLayer(rig) {
+        var comp = rig.containingComp;
+        for (var i = 1; i <= comp.numLayers; i++) {
+            var layer = comp.layer(i);
+            if (layer.comment === CUSTOM_HEAD_TAG && layer.parent && layer.parent.id === rig.id) {
+                return layer;
+            }
+        }
+        return null;
+    }
+
+    function chooseCustomHead(comp) {
+        var layers = [];
+        var labels = [];
+        for (var i = 1; i <= comp.numLayers; i++) {
+            var layer = comp.layer(i);
+            if (layer instanceof AVLayer && layer.hasVideo && !layer.nullLayer &&
+                !layer.adjustmentLayer && layer.comment !== CUSTOM_HEAD_TAG) {
+                layers.push(layer);
+                labels.push(i + ". " + layer.name);
+            }
+        }
+        if (!layers.length) {
+            alert("Add a visible artwork layer to the active composition.");
+            return null;
+        }
+        var dialog = new Window("dialog", "Custom Arrowhead");
+        dialog.add("statictext", undefined, "Choose an artwork layer from this composition.");
+        var picker = dialog.add("dropdownlist", undefined, labels);
+        picker.selection = 0;
+        var buttons = dialog.add("group");
+        buttons.add("button", undefined, "Cancel", {name: "cancel"});
+        buttons.add("button", undefined, "Use Artwork", {name: "ok"});
+        return dialog.show() === 1 ? layers[picker.selection.index] : null;
+    }
+
+    function installCustomHead(rig, arrow, source) {
+        var artwork = arrow.headContents.property(HEAD_ARTWORK);
+        if (!artwork || artwork.matchName !== GROUP) {
+            throw new Error("Custom artwork requires a grouped Arrowhead Artwork rig.");
+        }
+        var artworkOpacity = artwork.property(GROUP_TRANSFORM).property(HEAD_OPACITY);
+        var originalOpacity = artworkOpacity.value;
+        var previous = customHeadLayer(rig);
+        if (previous && previous.locked) {
+            throw new Error("Unlock the existing custom arrowhead layer first.");
+        }
+        var companion = source.duplicate();
+        try {
+            companion.locked = false;
+            companion.enabled = true;
+            companion.autoOrient = AutoOrientType.NO_AUTO_ORIENT;
+            companion.name = rig.name + " — Custom Head";
+            companion.comment = CUSTOM_HEAD_TAG;
+            companion.threeDLayer = rig.threeDLayer;
+            companion.setParentWithJump(rig);
+            companion.moveBefore(rig);
+            companion.startTime += rig.inPoint - companion.inPoint;
+            companion.inPoint = rig.inPoint;
+            companion.outPoint = rig.outPoint;
+            if (companion.hasAudio) {
+                companion.audioEnabled = false;
+            }
+            var transform = companion.property("ADBE Transform Group");
+            var position = transform.property("ADBE Position");
+            if (position.dimensionsSeparated) {
+                position.dimensionsSeparated = false;
+            }
+            if (rig.threeDLayer) {
+                var rotations = ["ADBE Orientation", "ADBE Rotate X", "ADBE Rotate Y"];
+                for (var i = 0; i < rotations.length; i++) {
+                    var rotation = transform.property(rotations[i]);
+                    rotation.expression = "";
+                    removeKeys(rotation);
+                    rotation.setValue(i === 0 ? [0, 0, 0] : 0);
+                }
+            }
+
+            // Convert points from the shaft's nested shape groups to rig-layer space.
+            var wrapperCount = arrow.reference.split(".content(1)").length - 1;
+            var pointTransform = [
+                "function rotatePoint(p, degrees) {",
+                "    var a = degrees * Math.PI / 180;",
+                "    return [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a)];",
+                "}",
+                "function rigPoint(point) {",
+                "    var group = head.propertyGroup(2);",
+                "    for (var i = 0; i < " + wrapperCount + "; i++) {",
+                "        var t = group.transform;",
+                "        var p = point - t.anchorPoint;",
+                "        p = [p[0] * t.scale[0] / 100, p[1] * t.scale[1] / 100];",
+                "        p = rotatePoint(p, -t(\"ADBE Vector Skew Axis\"));",
+                "        p = [p[0] - p[1] * Math.tan(t(\"ADBE Vector Skew\") * Math.PI / 180), p[1]];",
+                "        point = rotatePoint(rotatePoint(p, t(\"ADBE Vector Skew Axis\")), t.rotation) + t.position;",
+                "        group = group.propertyGroup(2);",
+                "    }",
+                "    return point;",
+                "}"
+            ].join("\n") + "\n";
+            var rigReference = arrow.reference.replace("thisLayer", "parent");
+            var reference = 'var head = ' + rigReference + '.content("Arrowhead");\n';
+            var stroke = arrow.shaft.property("Shaft Stroke") || arrow.shaft.property(STROKE);
+            if (!stroke) {
+                throw new Error("The shaft stroke could not be found.");
+            }
+            var strokeReference = rigReference + '.content("Shaft").content(' + stroke.propertyIndex + ')';
+            var geometry = reference + pointTransform + [
+                'var origin = head.transform.position;',
+                'var xAxis = rigPoint(origin + rotatePoint([1, 0], head.transform.rotation)) - rigPoint(origin);',
+                'var yAxis = rigPoint(origin + rotatePoint([0, 1], head.transform.rotation)) - rigPoint(origin);'
+            ].join("\n") + "\n";
+            position.expression = reference + pointTransform +
+                'var p = rigPoint(head.transform.position);\n' + (rig.threeDLayer ? '[p[0], p[1], 0];' : 'p;');
+            transform.property("ADBE Rotate Z").expression = geometry + 'radiansToDegrees(Math.atan2(xAxis[1], xAxis[0]));';
+            transform.property("ADBE Scale").expression = geometry + [
+                'var artworkHeight = thisLayer.sourceRectAtTime(inPoint, true).height;',
+                'var size = ' + CUSTOM_HEAD_SCALE_MULTIPLIER + ' * head.transform.scale[0] / Math.max(1, artworkHeight || thisLayer.height);',
+                'var x = length(xAxis) * size;',
+                'var y = length(yAxis) * size * (xAxis[0] * yAxis[1] - xAxis[1] * yAxis[0] < 0 ? -1 : 1);',
+                rig.threeDLayer ? '[x, y, size];' : '[x, y];'
+            ].join("\n");
+            transform.property("ADBE Opacity").expression = reference + 'head.transform.opacity;';
+            var linkedProperties = ["ADBE Position", "ADBE Rotate Z", "ADBE Scale", "ADBE Opacity"];
+            for (var i = 0; i < linkedProperties.length; i++) {
+                var linked = transform.property(linkedProperties[i]);
+                if (linked.expressionError) {
+                    throw new Error(linked.expressionError);
+                }
+            }
+            var fillEffect = companion.property("ADBE Effect Parade").addProperty("ADBE Fill");
+            var fillColor = fillEffect.property("ADBE Fill-0002");
+            fillColor.expression = strokeReference + '("' + STROKE_COLOR + '");';
+            if (fillColor.expressionError) {
+                throw new Error(fillColor.expressionError);
+            }
+            companion.selected = false;
+            artworkOpacity.setValue(0);
+            if (previous) {
+                previous.remove();
+            }
+        } catch (error) {
+            companion.remove();
+            artworkOpacity.setValue(originalOpacity);
+            throw error;
+        }
+    }
+
     function replaceArrowhead(layer, arrow, style, time) {
         var contents = arrow.headContents;
         var existing = contents.property(HEAD_ARTWORK);
@@ -671,9 +820,14 @@
         var sources = [];
         var replacements = [];
         var time = comp.time;
+        var customSource = style === "Custom Arrowhead…" ? chooseCustomHead(comp) : null;
+        if (style === "Custom Arrowhead…" && !customSource) {
+            return;
+        }
         for (var i = 0; i < selection.length; i++) {
             var source = selection[i];
-            if (source.matchName !== "ADBE Vector Layer") {
+            if (source.matchName !== "ADBE Vector Layer" ||
+                (customSource && source.id === customSource.id)) {
                 continue;
             }
 
@@ -712,6 +866,7 @@
         var batch = {comp: comp, rigs: [], sources: sources};
         var originalsVisible = false;
         var replacementFailures = [];
+        var installedCustomHead = false;
         app.beginUndoGroup(sources.length ? "Build Arrows" : "Replace Arrowheads");
         try {
             for (i = 0; i < sources.length; i++) {
@@ -720,9 +875,14 @@
                     var item = entry.paths[j];
                     var number = batch.rigs.length + 1;
                     var suffix = number < 10 ? "0" + number : String(number);
-                    var name = entry.layer.name + "_" + style + "_" + suffix;
-                    addArrowLayer(comp, entry.layer, item.path, item.shape, time, name, style,
+                    var name = entry.layer.name + "_" + (customSource ? "Custom" : style) + "_" + suffix;
+                    addArrowLayer(comp, entry.layer, item.path, item.shape, time, name, customSource ? "Chevron" : style,
                         item.stroke, batch.rigs);
+                    if (customSource) {
+                        var rig = batch.rigs[batch.rigs.length - 1];
+                        installCustomHead(rig, findArrow(rig), customSource);
+                        installedCustomHead = true;
+                    }
                 }
             }
 
@@ -758,9 +918,37 @@
             for (i = 0; i < replacements.length; i++) {
                 var replacement = replacements[i];
                 try {
-                    replaceArrowhead(replacement.layer, replacement.arrow, style, time);
+                    if (customSource) {
+                        installCustomHead(replacement.layer, replacement.arrow, customSource);
+                        installedCustomHead = true;
+                    } else {
+                        var customHead = customHeadLayer(replacement.layer);
+                        if (customHead && customHead.locked) {
+                            throw new Error("Unlock the existing custom arrowhead layer first.");
+                        }
+                        replaceArrowhead(replacement.layer, replacement.arrow, style, time);
+                        if (customHead) {
+                            customHead.remove();
+                        }
+                    }
                 } catch (error) {
                     replacementFailures.push(replacement.layer.name + ": " + error.toString());
+                }
+            }
+            if (installedCustomHead && customSource.enabled) {
+                var wasLocked = customSource.locked;
+                try {
+                    customSource.locked = false;
+                    customSource.enabled = false;
+                } finally {
+                    customSource.locked = wasLocked;
+                }
+            }
+            if (!batch.rigs.length) {
+                for (i = 0; i < selection.length; i++) {
+                    if (isValid(selection[i])) {
+                        selection[i].selected = true;
+                    }
                 }
             }
         } catch (error) {
@@ -781,6 +969,11 @@
     function removeBuild(batch) {
         for (var i = batch.rigs.length - 1; i >= 0; i--) {
             if (isValid(batch.rigs[i])) {
+                var companion = customHeadLayer(batch.rigs[i]);
+                if (companion) {
+                    companion.locked = false;
+                    companion.remove();
+                }
                 batch.rigs[i].remove();
             }
         }
@@ -839,7 +1032,7 @@
     panel.alignChildren = ["fill", "top"];
     var headOptions = panel.add("group");
     headOptions.add("statictext", undefined, "Arrowhead");
-    var headStyle = headOptions.add("dropdownlist", undefined, HEAD_STYLES);
+    var headStyle = headOptions.add("dropdownlist", undefined, HEAD_STYLES.concat(["Custom Arrowhead…"]));
     headStyle.alignment = ["fill", "center"];
     headStyle.selection = 2;
     var build = panel.add("button", undefined, "Build Arrow");

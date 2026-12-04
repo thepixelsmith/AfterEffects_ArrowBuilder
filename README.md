@@ -5,6 +5,15 @@
 
 Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head follows the shaft and turns along the path.
 
+## Features
+
+- Build editable arrows from selected paths or whole shape layers, with one numbered arrow layer per open path.
+- Choose from 15 built-in styles or use an artwork layer in the current composition as a custom head.
+- Attach custom heads at the artwork’s Anchor Point, size them relative to the shaft, and link their Fill to the shaft’s stroke color.
+- Replace arrowhead styles across multiple layers while preserving their animation.
+- Animate the shaft and head together or independently across multiple arrows.
+- Adjust size, opacity, cap, and join in Effect Controls.
+
 ## Install
 
 Download [Arrow Builder.jsx](Arrow%20Builder.jsx) and place it in your After Effects `Scripts/ScriptUI Panels` folder. Restart After Effects and choose **Window → Arrow Builder**. You can also open it as a floating panel through **File → Scripts → Run Script File**.
@@ -24,6 +33,12 @@ To change the head style on existing arrows, select one or more Arrow Builder la
 ### Arrowhead styles
 
 Triangle, Circle, Chevron, Open Triangle, Dart, Diamond, End Bar, Double Chevron, Square, Open Diamond, Stealth, Curved Arrowhead, Harpoon, Crosshair, and Asterisk.
+
+## Use a custom arrowhead
+
+1. Place the artwork in the same composition as the arrow. You can use a shape, text, footage, or precomp layer. For a directional design, point the artwork to the right and place its **Anchor Point** where it should meet the shaft.
+2. Select the shaft paths or the Arrow Builder layers to update. Choose **Custom Arrowhead…**, click **Build Arrow**, and pick the artwork layer.
+3. Arrow Builder duplicates the artwork for each arrow and turns off the original layer’s visibility. Adjust **Arrowhead Size** on the arrow rig to resize the custom head. It defaults to 100%, and the companion layer’s **Fill** follows the shaft stroke color.
 
 ## Animate arrows
 
