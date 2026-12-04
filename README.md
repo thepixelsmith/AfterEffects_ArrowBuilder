@@ -1,28 +1,36 @@
 # Arrow Builder for After Effects
 
-Arrow Builder is a dockable ScriptUI panel for creating and animating arrows from open Bézier paths.
+Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head follows the shaft and turns along the path.
 
-## Install and build
+## Install
 
-1. Copy [Arrow Builder.jsx](Arrow%20Builder.jsx) into the After Effects `Scripts/ScriptUI Panels` folder, restart After Effects, and choose **Window → Arrow Builder**. You can also open it as a floating panel through **File → Scripts → Run Script File**.
-2. Select an open Bézier Path property on a shape layer, choose a head style, and click **Build Arrow**.
-3. Adjust **Arrowhead Size** and **Progress** in Effect Controls. Keyframe Progress from 0 to 100 to draw the shaft and move the head together on a freshly built arrow.
+Download [Arrow Builder.jsx](Arrow%20Builder.jsx) and place it in your After Effects `Scripts/ScriptUI Panels` folder. Restart After Effects and choose **Window → Arrow Builder**. You can also open it as a floating panel through **File → Scripts → Run Script File**.
 
-To swap styles, select the generated arrow layer, choose a new style, and click **Build Arrow**. **Delete Last Arrow** removes the most recently built arrow and restores the source layer’s previous visibility.
+## Build and edit arrows
 
-## Published script
+1. Select one or more shape layers, or explicitly select the Bézier paths you want.
+2. Choose a head style and click **Build Arrow**. For each selected shape layer, Arrow Builder uses its explicitly selected paths when present. Otherwise, it builds an arrow for every open Bézier path in its Contents, including nested groups. Closed paths are skipped.
+3. Adjust **Arrowhead Size**, **Progress**, shaft and head opacity, and stroke cap and join in **Effect Controls**. Arrowhead Size defaults to 100% and scales relative to the shaft width.
 
-The linked JSX on GitHub is modification 21. It includes Triangle, Circle, Chevron, Open Triangle, Dart, Diamond, End Bar, and Double Chevron. **Arrowhead Size** defaults to 157.3, and the independent presets are labeled **Animate Shaft** and **Animate Arrowhead**.
+Arrow Builder builds from the bottom of each source layer’s Contents upward. In a single-source build, the bottommost eligible path becomes the topmost new arrow layer with the suffix `_01`, followed by `_02`, `_03`, and so on.
 
-## Newer workspace version
+Partial builds keep unconverted artwork visible. If After Effects cannot hide a converted source path individually, the panel reports that the original path remains visible. **Delete Last Build** removes the latest batch and restores source visibility.
 
-Modification 26 adds Square, Open Diamond, Stealth, Curved Arrowhead, Harpoon, Crosshair, and Asterisk, for 15 styles total. **Arrowhead Size** defaults to 100% with the same starting appearance. Wave and Dashes controls have been removed from the script’s Effect Controls.
+To change the head style on existing arrows, select one or more Arrow Builder layers, choose a style, and click **Build Arrow**. Their existing animation is preserved.
+
+### Arrowhead styles
+
+Triangle, Circle, Chevron, Open Triangle, Dart, Diamond, End Bar, Double Chevron, Square, Open Diamond, Stealth, Curved Arrowhead, Harpoon, Crosshair, and Asterisk.
+
+## Animate arrows
+
+Select one or more unlocked Arrow Builder layers. Each preset runs for one second from each layer’s own In Point. Choosing another preset replaces the previous preset’s keyframes.
 
 | Button | Behavior |
 | --- | --- |
-| **Animate Progress** | Draws the shaft and moves the arrowhead together. |
-| **Animate Shaft Only** | Draws the shaft while the arrowhead stays at the endpoint. |
-| **Animate Arrowhead Only** | Moves and turns the arrowhead along the fully drawn shaft using two **Arrowhead Progress** keyframes. |
-| **Remove All Animation** | Clears the selected arrow layer’s keyframes and restores the fully drawn arrow. |
+| **Animate Progress** | Keys Progress to draw the shaft and move the arrowhead together. |
+| **Animate Shaft Only** | Keys Trim Paths End to draw the shaft while the head stays at the endpoint. |
+| **Animate Arrowhead Only** | Uses two Arrowhead Progress keys to move and turn the head along the fully drawn shaft. |
+| **Remove All Animation** | Clears keyframes on the selected arrow layers and restores each arrow to its fully drawn state. |
 
-Each animation preset runs for one second from the layer’s In Point. Choosing a different preset replaces the previous preset’s keyframes. The newer workspace JSX is pending publication to this repository.
+You can also keyframe **Progress** directly on a newly built arrow to draw the shaft and move the head together.
