@@ -1,14 +1,14 @@
 # Arrow Builder for After Effects
 
 **Created** November 29, 2026  
-**Last updated** December 4, 2026
+**Last updated** December 6, 2026
 
 Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head follows the shaft and turns along the path.
 
 ## Features
 
 - Build editable arrows from selected paths or whole shape layers, with one numbered arrow layer per open path.
-- Choose from 15 built-in styles or use an artwork layer in the current composition as a custom head.
+- Choose from 14 built-in styles in a 5-column × 3-row icon grid, or use an artwork layer in the current composition as a custom head.
 - Attach custom heads at the artwork’s Anchor Point, size them relative to the shaft, and link their Fill to the shaft’s stroke color.
 - Replace arrowhead styles across multiple layers while preserving their animation.
 - Animate the shaft and head together or independently across multiple arrows.
@@ -21,7 +21,7 @@ Download [Arrow Builder.jsx](Arrow%20Builder.jsx) and place it in your After Eff
 ## Build and edit arrows
 
 1. Select one or more shape layers, or explicitly select the Bézier paths you want.
-2. Choose a head style and click **Build Arrow**. For each selected shape layer, Arrow Builder uses its explicitly selected paths when present. Otherwise, it builds an arrow for every open Bézier path in its Contents, including nested groups. Closed paths are skipped.
+2. Select a head icon and click **Build Arrow**. For each selected shape layer, Arrow Builder uses its explicitly selected paths when present. Otherwise, it builds an arrow for every open Bézier path in its Contents, including nested groups. Closed paths are skipped.
 3. Adjust **Arrowhead Size**, **Progress**, shaft and head opacity, and stroke cap and join in **Effect Controls**. Arrowhead Size defaults to 100% and scales relative to the shaft width.
 
 Arrow Builder builds from the bottom of each source layer’s Contents upward. In a single-source build, the bottommost eligible path becomes the topmost new arrow layer with the suffix `_01`, followed by `_02`, `_03`, and so on.
@@ -32,7 +32,9 @@ To change the head style on existing arrows, select one or more Arrow Builder la
 
 ### Arrowhead styles
 
-Triangle, Circle, Chevron, Open Triangle, Dart, Diamond, End Bar, Double Chevron, Square, Open Diamond, Stealth, Curved Arrowhead, Harpoon, Crosshair, and Asterisk.
+Asterisk, Capsule, Circle, Curved Arrowhead, Dart, Diamond, End Bar, Harpoon, Hexagon, Pentagon, Spade, Square, Stealth, and Triangle.
+
+The built-in icons are arranged alphabetically, and Triangle is selected by default. Hover over an icon to see its style name. The bottom-right plus-in-a-frame icon selects **Custom Arrowhead…**.
 
 ## Use a custom arrowhead
 
@@ -52,3 +54,5 @@ Select one or more unlocked Arrow Builder layers. Each preset runs for one secon
 | **Remove All Animation** | Clears keyframes on the selected arrow layers and restores each arrow to its fully drawn state. |
 
 You can also keyframe **Progress** directly on a newly built arrow to draw the shaft and move the head together.
+
+See [development history](dev_history.md) for major revisions.

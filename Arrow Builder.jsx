@@ -1,11 +1,11 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 39
+// Modification number: 43
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
-// - Editable shaft, 15 built-in arrowhead styles, and custom artwork from layers in the active composition.
+// - Editable shaft, 14 built-in arrowhead styles, and custom artwork from layers in the active composition.
 // - Replaces the head artwork in a selected Arrow Builder layer.
 // - Matches the source path's solid stroke color when available.
 // - Keyframeable Arrowhead Size slider relative to shaft stroke width, defaulting to 100%.
@@ -39,10 +39,12 @@
     var HEAD_ARTWORK = "Arrowhead Artwork";
     var FILL = "ADBE Vector Graphic - Fill";
     var FILL_COLOR = "ADBE Vector Fill Color";
+    var DEFAULT_HEAD_STYLE = "Triangle";
+    var CUSTOM_HEAD_STYLE = "Custom Arrowhead…";
     var HEAD_STYLES = [
-        "Triangle", "Circle", "Chevron", "Open Triangle", "Dart",
-        "Diamond", "End Bar", "Double Chevron", "Square", "Open Diamond",
-        "Stealth", "Curved Arrowhead", "Harpoon", "Crosshair", "Asterisk"
+        "Asterisk", "Capsule", "Circle", "Curved Arrowhead", "Dart",
+        "Diamond", "End Bar", "Harpoon", "Hexagon", "Pentagon", "Spade",
+        "Square", "Stealth", DEFAULT_HEAD_STYLE
     ];
     var TRIM = "ADBE Vector Filter - Trim";
     var TRIM_END = "ADBE Vector Trim End";
@@ -192,12 +194,6 @@
         case "Triangle":
             return {paths: [[[-triangleHeight, -0.5], [0, 0], [-triangleHeight, 0.5]]],
                 closed: true, anchor: [-90 / BASE_HEAD_SCALE, 0]};
-        case "Open Triangle":
-            var outlineWidth = 0.12;
-            var halfSide = (1 - outlineWidth) / 2;
-            var height = halfSide * Math.sqrt(3);
-            return {paths: [[[-height, -halfSide], [0, 0], [-height, halfSide]]],
-                closed: true, strokeWidth: outlineWidth, anchor: [-height, 0]};
         case "Dart":
             return {paths: [[[0, 0], [-0.73, 0.5], [-0.56, 0], [-0.73, -0.5]]],
                 closed: true, anchor: [-0.52, 0]};
@@ -207,9 +203,6 @@
         case "Square":
             return {paths: [[[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]],
                 closed: true, anchor: [-0.5, 0]};
-        case "Open Diamond":
-            return {paths: [[[0, 0], [0.44, -0.44], [0.88, 0], [0.44, 0.44]]],
-                closed: true, strokeWidth: 0.12, anchor: [0, 0]};
         case "Stealth":
             return {paths: [[[0, 0], [-1.28, 0.5], [-0.88, 0], [-1.28, -0.5]]],
                 closed: true, anchor: [-0.84, 0]};
@@ -223,9 +216,25 @@
                 inTangents: [[-0.51, -0.28], [0.38, 0], [0, 0.18], [0.34, 0.17]],
                 outTangents: [[-0.51, 0.28], [0.34, -0.17], [0, -0.18], [0.38, 0]],
                 anchor: [-0.70, 0]};
-        case "Crosshair":
-            return {paths: [[[-0.5, 0], [0.5, 0]], [[0, -0.5], [0, 0.5]]],
-                closed: false, strokeWidth: 0.16, anchor: [0, 0]};
+        case "Pentagon":
+            return {paths: [[[0, -0.5], [0.66, -0.5], [1.28, 0], [0.66, 0.5], [0, 0.5]]],
+                closed: true, anchor: [0, 0]};
+        case "Hexagon":
+            return {paths: [[[0, -0.25], [0.53, -0.5], [1.06, -0.25],
+                [1.06, 0.25], [0.53, 0.5], [0, 0.25]]], closed: true, anchor: [0, 0]};
+        case "Capsule":
+            var arc = 0.276142;
+            return {paths: [[[0, 0], [0.5, -0.5], [1.8, -0.5], [2.3, 0], [1.8, 0.5], [0.5, 0.5]]],
+                closed: true, anchor: [0.03, 0],
+                inTangents: [[0, arc], [-arc, 0], [0, 0], [0, -arc], [arc, 0], [0, 0]],
+                outTangents: [[0, -arc], [0, 0], [arc, 0], [0, arc], [0, 0], [-arc, 0]]};
+        case "Spade":
+            return {paths: [[[1.22, 0], [0.42, 0.5], [0.26, 0.10], [0, 0.14],
+                [0, -0.14], [0.26, -0.10], [0.42, -0.5]]], closed: true, anchor: [0, 0],
+                inTangents: [[-0.24, -0.12], [0.25, 0], [-0.24, 0.13], [0, 0],
+                    [0, 0], [0, 0], [-0.28, 0]],
+                outTangents: [[-0.24, 0.12], [-0.28, 0], [0, 0], [0, 0],
+                    [0, 0], [-0.24, -0.13], [0.25, 0]]};
         case "Asterisk":
             var armX = 0.27;
             var armY = 0.46;
@@ -233,18 +242,6 @@
                 [[-armX, armY], [armX, -armY]]], closed: false, strokeWidth: 0.16, anchor: [0, 0]};
         case "End Bar":
             return {paths: [[[0, -0.5], [0, 0.5]]], closed: false, strokeWidth: 0.16, anchor: [0, 0]};
-        case "Chevron":
-        case "Double Chevron":
-            // Include the butt-capped stroke's contribution to the span at the wing tips.
-            var factor = 1 / (20 + 4 * 18 / Math.sqrt(18 * 18 + 10 * 10));
-            var x = -18 * factor;
-            var y = 10 * factor;
-            var paths = [[[x, -y], [0, 0], [x, y]]];
-            if (style === "Double Chevron") {
-                var gap = 0.45;
-                paths.push([[x - gap, -y], [-gap, 0], [x - gap, y]]);
-            }
-            return {paths: paths, closed: false, strokeWidth: 4 * factor, anchor: [-60 / BASE_HEAD_SCALE, 0]};
         default:
             throw new Error("Unknown arrowhead style.");
         }
@@ -820,8 +817,8 @@
         var sources = [];
         var replacements = [];
         var time = comp.time;
-        var customSource = style === "Custom Arrowhead…" ? chooseCustomHead(comp) : null;
-        if (style === "Custom Arrowhead…" && !customSource) {
+        var customSource = style === CUSTOM_HEAD_STYLE ? chooseCustomHead(comp) : null;
+        if (style === CUSTOM_HEAD_STYLE && !customSource) {
             return;
         }
         for (var i = 0; i < selection.length; i++) {
@@ -876,7 +873,7 @@
                     var number = batch.rigs.length + 1;
                     var suffix = number < 10 ? "0" + number : String(number);
                     var name = entry.layer.name + "_" + (customSource ? "Custom" : style) + "_" + suffix;
-                    addArrowLayer(comp, entry.layer, item.path, item.shape, time, name, customSource ? "Chevron" : style,
+                    addArrowLayer(comp, entry.layer, item.path, item.shape, time, name, customSource ? DEFAULT_HEAD_STYLE : style,
                         item.stroke, batch.rigs);
                     if (customSource) {
                         var rig = batch.rigs[batch.rigs.length - 1];
@@ -1025,20 +1022,143 @@
         }
     }
 
+    function drawHeadIcon(button, artwork, selected) {
+        var graphics = button.graphics;
+        var width = button.size.width;
+        var height = button.size.height;
+        var brushType = graphics.BrushType.SOLID_COLOR;
+        var penType = graphics.PenType.SOLID_COLOR;
+        var foreground = [0.94, 0.94, 0.94, 1];
+        graphics.newPath();
+        graphics.rectPath(0, 0, width, height);
+        graphics.fillPath(graphics.newBrush(brushType, selected ? [0.16, 0.32, 0.48, 1] : [0.24, 0.24, 0.24, 1]));
+        graphics.strokePath(graphics.newPen(penType, selected ? [0.48, 0.74, 1, 1] : [0.38, 0.38, 0.38, 1], 1));
+
+        var brush = graphics.newBrush(brushType, foreground);
+        if (!artwork) {
+            // A small outlined artwork tile with a plus for the custom source.
+            var left = width / 2 - 8;
+            var top = height / 2 - 7;
+            var pen = graphics.newPen(penType, foreground, 1.5);
+            graphics.newPath();
+            graphics.rectPath(left, top, 16, 14);
+            graphics.moveTo(left + 4, top + 7);
+            graphics.lineTo(left + 12, top + 7);
+            graphics.moveTo(left + 8, top + 3);
+            graphics.lineTo(left + 8, top + 11);
+            graphics.strokePath(pen);
+            return;
+        }
+
+        var scale = Math.min(16, height - 8);
+        if (artwork.ellipse) {
+            graphics.newPath();
+            graphics.ellipsePath((width - scale) / 2, (height - scale) / 2, scale, scale);
+            graphics.fillPath(brush);
+            return;
+        }
+        var minX = artwork.paths[0][0][0];
+        var maxX = minX;
+        for (var i = 0; i < artwork.paths.length; i++) {
+            for (var j = 0; j < artwork.paths[i].length; j++) {
+                minX = Math.min(minX, artwork.paths[i][j][0]);
+                maxX = Math.max(maxX, artwork.paths[i][j][0]);
+            }
+        }
+        scale = Math.min(scale, (width - 8) / Math.max(1, maxX - minX));
+        var x = (width - (minX + maxX) * scale) / 2;
+        var y = height / 2;
+        var strokePen = artwork.strokeWidth && graphics.newPen(penType, foreground, artwork.strokeWidth * scale);
+        for (i = 0; i < artwork.paths.length; i++) {
+            var vertices = artwork.paths[i];
+            graphics.newPath();
+            graphics.moveTo(x + vertices[0][0] * scale, y + vertices[0][1] * scale);
+            var segments = artwork.closed ? vertices.length : vertices.length - 1;
+            for (j = 0; j < segments; j++) {
+                var next = (j + 1) % vertices.length;
+                var end = vertices[next];
+                if (!artwork.inTangents) {
+                    graphics.lineTo(x + end[0] * scale, y + end[1] * scale);
+                    continue;
+                }
+                // ScriptUI paths use line segments, so sample each cubic curve.
+                var start = vertices[j];
+                var outgoing = artwork.outTangents[j];
+                var incoming = artwork.inTangents[next];
+                for (var step = 1; step <= 8; step++) {
+                    var t = step / 8;
+                    var u = 1 - t;
+                    var from = u * u * u + 3 * u * u * t;
+                    var to = t * t * t + 3 * u * t * t;
+                    var px = from * start[0] + to * end[0] +
+                        3 * u * t * (u * outgoing[0] + t * incoming[0]);
+                    var py = from * start[1] + to * end[1] +
+                        3 * u * t * (u * outgoing[1] + t * incoming[1]);
+                    graphics.lineTo(x + px * scale, y + py * scale);
+                }
+            }
+            if (artwork.closed) {
+                graphics.closePath();
+            }
+            if (strokePen) {
+                graphics.strokePath(strokePen);
+            } else {
+                graphics.fillPath(brush);
+            }
+        }
+    }
+
     var panel = host instanceof Panel ? host : new Window(
         "palette", "Arrow Builder", undefined, {resizeable: true}
     );
     panel.orientation = "column";
     panel.alignChildren = ["fill", "top"];
-    var headOptions = panel.add("group");
-    headOptions.add("statictext", undefined, "Arrowhead");
-    var headStyle = headOptions.add("dropdownlist", undefined, HEAD_STYLES.concat(["Custom Arrowhead…"]));
-    headStyle.alignment = ["fill", "center"];
-    headStyle.selection = 2;
+    var selectedStyle = DEFAULT_HEAD_STYLE;
+    var selectedButton = null;
+    var styles = HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]);
+    var styleRow;
+
+    function addHeadButton(row, style) {
+        var button = row.add("button", undefined, "");
+        button.preferredSize = [42, 30];
+        button.alignment = ["fill", "fill"];
+        button.helpTip = style;
+        var artwork = style === CUSTOM_HEAD_STYLE ? null : headArtwork(style);
+        button.onDraw = function () {
+            drawHeadIcon(button, artwork, selectedStyle === style);
+        };
+        button.onClick = function () {
+            if (selectedButton === button) {
+                return;
+            }
+            var previous = selectedButton;
+            selectedStyle = style;
+            selectedButton = button;
+            // Invalidate each control so the selection highlight repaints in docked panels.
+            previous.visible = false;
+            previous.visible = true;
+            button.visible = false;
+            button.visible = true;
+            button.active = true;
+        };
+        if (style === DEFAULT_HEAD_STYLE) {
+            selectedButton = button;
+        }
+    }
+
+    for (var styleIndex = 0; styleIndex < styles.length; styleIndex++) {
+        if (styleIndex % 5 === 0) {
+            styleRow = panel.add("group");
+            styleRow.margins = 0;
+            styleRow.spacing = 4;
+            styleRow.alignChildren = ["fill", "fill"];
+        }
+        addHeadButton(styleRow, styles[styleIndex]);
+    }
     var build = panel.add("button", undefined, "Build Arrow");
     build.helpTip = "Select shape layers or open Bézier paths to build one arrow per path. Select Arrow Builder layers to replace their heads.";
     build.onClick = function () {
-        buildArrow(headStyle.selection.text);
+        buildArrow(selectedStyle);
     };
     function addAnimationButton(label, action) {
         var button = panel.add("button", undefined, label);

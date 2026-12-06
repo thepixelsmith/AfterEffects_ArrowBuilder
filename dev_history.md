@@ -31,6 +31,13 @@ Arrow Builder was created on November 29, 2026. This history follows the `Modifi
 - Added a Fill effect that follows the shaft’s stroke color.
 - Refined custom-head sizing while keeping **Arrowhead Size** at a visible default of 100%. Modification 39 increases the custom head’s default size by 25% over modification 38.
 
+## December 6, 2026 · Modifications 40–43 · Styles and icon grid
+
+- Removed Chevron, Open Triangle, Double Chevron, Open Diamond, and Crosshair. Set Triangle as the default style.
+- Added four filled styles: Capsule, Hexagon, Pentagon, and Spade.
+- Replaced the style dropdown with a five-column, three-row grid of icon-only buttons. The 14 built-in styles appear alphabetically with hover labels and a visible selection highlight.
+- Placed **Custom Arrowhead…** in the bottom-right corner with a plus-in-a-frame icon.
+
 ## Updating this history
 
 Update this file in the same commit as every newly published script version or modification. Add an entry with the publication date and modification number, then summarize feature additions, behavior changes, and UI changes. For a maintenance-only release, record the version and that it contains no user-facing changes. Keep troubleshooting notes out of this history.
