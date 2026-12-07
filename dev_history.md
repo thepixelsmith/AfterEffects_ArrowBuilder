@@ -38,6 +38,12 @@ Arrow Builder was created on November 29, 2026. This history follows the `Modifi
 - Replaced the style dropdown with a five-column, three-row grid of icon-only buttons. The 14 built-in styles appear alphabetically with hover labels and a visible selection highlight.
 - Placed **Custom Arrowhead…** in the bottom-right corner with a plus-in-a-frame icon.
 
+## December 7, 2026 · Modifications 44–47 · Illustrated arrowheads
+
+- Added Pointing Hand, Rocket, Scissors, Bee, and Car as native shape paths with matching icons. The grid now has 19 built-in styles, with Custom Arrowhead in the last slot.
+- Moved the Pointing Hand and Scissors attachment points just behind the artwork so the shaft clears the head with the default butt cap.
+- Corrected the Hexagon geometry to use six equal sides.
+
 ## Updating this history
 
 Update this file in the same commit as every newly published script version or modification. Add an entry with the publication date and modification number, then summarize feature additions, behavior changes, and UI changes. For a maintenance-only release, record the version and that it contains no user-facing changes. Keep troubleshooting notes out of this history.

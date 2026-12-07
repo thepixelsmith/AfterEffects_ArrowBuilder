@@ -1,14 +1,14 @@
 # Arrow Builder for After Effects
 
 **Created** November 29, 2026  
-**Last updated** December 6, 2026
+**Last updated** December 7, 2026
 
 Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head follows the shaft and turns along the path.
 
 ## Features
 
 - Build editable arrows from selected paths or whole shape layers, with one numbered arrow layer per open path.
-- Choose from 14 built-in styles in a 5-column × 3-row icon grid, or use an artwork layer in the current composition as a custom head.
+- Choose from 19 built-in styles in a 5-column × 4-row icon grid, or use an artwork layer in the current composition as a custom head.
 - Attach custom heads at the artwork’s Anchor Point, size them relative to the shaft, and link their Fill to the shaft’s stroke color.
 - Replace arrowhead styles across multiple layers while preserving their animation.
 - Animate the shaft and head together or independently across multiple arrows.
@@ -32,7 +32,7 @@ To change the head style on existing arrows, select one or more Arrow Builder la
 
 ### Arrowhead styles
 
-Asterisk, Capsule, Circle, Curved Arrowhead, Dart, Diamond, End Bar, Harpoon, Hexagon, Pentagon, Spade, Square, Stealth, and Triangle.
+Asterisk, Bee, Capsule, Car, Circle, Curved Arrowhead, Dart, Diamond, End Bar, Harpoon, Hexagon, Pentagon, Pointing Hand, Rocket, Scissors, Spade, Square, Stealth, and Triangle.
 
 The built-in icons are arranged alphabetically, and Triangle is selected by default. Hover over an icon to see its style name. The bottom-right plus-in-a-frame icon selects **Custom Arrowhead…**.
 
