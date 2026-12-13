@@ -44,6 +44,13 @@ Arrow Builder was created on November 29, 2026. This history follows the `Modifi
 - Moved the Pointing Hand and Scissors attachment points just behind the artwork so the shaft clears the head with the default butt cap.
 - Corrected the Hexagon geometry to use six equal sides.
 
+## December 13, 2026 · Modifications 48–50 · Start symbols and panel tabs
+
+- Added the **Start / End** selector and the **Fletching** style. A start symbol stays at the beginning of the path while the existing presets animate the shaft or end head.
+- Added independent **Start Symbol Size** and **Opacity - Start Symbol** controls. Built-in styles and custom artwork are available at either endpoint.
+- Split the panel into **Build & Edit** and **Animation** tabs. Added side-by-side **Remove Start** and **Remove End** buttons.
+- Updated end removal to delete the artwork while keeping the shaft and its animation rig available for reuse.
+
 ## Updating this history
 
 Update this file in the same commit as every newly published script version or modification. Add an entry with the publication date and modification number, then summarize feature additions, behavior changes, and UI changes. For a maintenance-only release, record the version and that it contains no user-facing changes. Keep troubleshooting notes out of this history.
