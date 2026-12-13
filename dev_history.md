@@ -51,6 +51,15 @@ Arrow Builder was created on November 29, 2026. This history follows the `Modifi
 - Split the panel into **Build & Edit** and **Animation** tabs. Added side-by-side **Remove Start** and **Remove End** buttons.
 - Updated end removal to delete the artwork while keeping the shaft and its animation rig available for reuse.
 
+## December 13, 2026 · Modifications 51–57 · Symbol groups and endpoint controls
+
+- Split the artwork picker into side-by-side **End Designs** and **Start Designs** grids with three columns each. **Apply to** still determines the endpoint.
+- Added Burst, Double Vane, Feather, Split Tail, and Stepped Tail alongside Fletching. Refined their shaft joins and incorporated edited SVG artwork into five of these presets.
+- Added Scallop, Lightning, Tapered Coil, Crown, Hollow Circle, and Comb from SVG artwork, bringing the total to 31 built-in styles.
+- Added separate start and end offsets along the local path direction. Put **Progress** first in Effect Controls and grouped the remaining controls by shaft, start symbol, and end symbol.
+- Renamed the **Animation** tab to **Animate** and added **Delete Last Build** to both tabs.
+- Added horizontal and vertical flip buttons beside **Apply to** for start and end artwork.
+
 ## Updating this history
 
 Update this file in the same commit as every newly published script version or modification. Add an entry with the publication date and modification number, then summarize feature additions, behavior changes, and UI changes. For a maintenance-only release, record the version and that it contains no user-facing changes. Keep troubleshooting notes out of this history.

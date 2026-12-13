@@ -1,14 +1,14 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 50
+// Modification number: 57
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
-// - Editable shaft, 20 built-in arrowhead styles, and custom artwork from layers in the active composition.
+// - Editable shaft, 31 built-in arrowhead styles, and custom artwork from layers in the active composition.
 // - Replaces the head artwork in a selected Arrow Builder layer.
 // - Matches the source path's solid stroke color when available.
-// - Keyframeable Arrowhead Size slider relative to shaft stroke width, defaulting to 100%.
+// - Keyframeable End Symbol - Size slider relative to shaft stroke width, defaulting to 100%.
 // - Keyframeable Progress slider that drives Trim Paths End.
 // - Arrowhead follows the visible stroke endpoint and rotates along its tangent.
 // - Builds in the direction set by the source path's Reverse Path Direction switch.
@@ -34,6 +34,9 @@
     var STROKE_WIDTH = "ADBE Vector Stroke Width";
     var DEFAULT_STROKE_WIDTH = 4;
     var BASE_HEAD_SCALE = 157.3;
+    var SHAFT_HALF_WIDTH = 50 / BASE_HEAD_SCALE;
+    var START_OFFSET = "Start Symbol - Offset";
+    var END_OFFSET = "End Symbol - Offset";
     var CUSTOM_HEAD_SCALE_MULTIPLIER = 2.10;
     var CUSTOM_HEAD_TAG = "Arrow Builder: Custom Arrowhead";
     var CUSTOM_START_TAG = "Arrow Builder: Custom Start Symbol";
@@ -45,8 +48,12 @@
     var CUSTOM_HEAD_STYLE = "Custom Arrowhead…";
     var HEAD_STYLES = [
         "Asterisk", "Bee", "Capsule", "Car", "Circle", "Curved Arrowhead", "Dart",
-        "Diamond", "End Bar", "Fletching", "Harpoon", "Hexagon", "Pentagon", "Pointing Hand", "Rocket", "Scissors", "Spade",
+        "Diamond", "End Bar", "Harpoon", "Hexagon", "Pentagon", "Pointing Hand", "Rocket", "Scissors", "Spade",
         "Square", "Stealth", DEFAULT_HEAD_STYLE
+    ];
+    var START_STYLES = [
+        "Burst", "Comb", "Crown", "Double Vane", "Feather", "Fletching",
+        "Hollow Circle", "Lightning", "Scallop", "Split Tail", "Stepped Tail", "Tapered Coil"
     ];
     var TRIM = "ADBE Vector Filter - Trim";
     var TRIM_END = "ADBE Vector Trim End";
@@ -54,9 +61,21 @@
     var HEAD_ROTATION = "ADBE Vector Rotation";
     var HEAD_OPACITY = "ADBE Vector Group Opacity";
     var PROGRESS = 'clamp(effect("Progress")(1), 0, 100)';
-    var HEAD_PROGRESS_CONTROL = "Arrowhead Progress";
+    var HEAD_PROGRESS_CONTROL = "End Symbol - Progress";
+    var CONTROL_NAMES = [
+        ["Opacity - Shaft", "Shaft - Opacity"],
+        ["Stroke - Cap", "Shaft - Cap"],
+        ["Stroke - Join", "Shaft - Join"],
+        ["Start Symbol Size", "Start Symbol - Size"],
+        ["Opacity - Start Symbol", "Start Symbol - Opacity"],
+        ["Start Symbol Offset", "Start Symbol - Offset"],
+        ["Arrowhead Size", "End Symbol - Size"],
+        ["Opacity - Arrowhead", "End Symbol - Opacity"],
+        ["End Symbol Offset", "End Symbol - Offset"],
+        ["Arrowhead Progress", "End Symbol - Progress"]
+    ];
     var LEGACY_HEAD_OPACITY = 'effect("Progress")(1) > 0 ? value : 0;';
-    var HEAD_OPACITY_CONTROL = 'clamp(effect("Opacity - Arrowhead")(1), 0, 100);';
+    var HEAD_OPACITY_CONTROL = 'clamp(effect("End Symbol - Opacity")(1), 0, 100);';
     var HEAD_OPACITY_EXPRESSION = 'effect("Progress")(1) > 0 ? ' + HEAD_OPACITY_CONTROL.slice(0, -1) + ' : 0;';
     var lastBuild = null;
     var GROUP_TRANSFORM_PROPERTIES = [
@@ -181,9 +200,61 @@
         property.expression = 'effect("' + name + '")(1);';
     }
 
+    function updateControlReferences(group, names) {
+        for (var i = 1; i <= group.numProperties; i++) {
+            var property = group.property(i);
+            if (property.propertyType !== PropertyType.PROPERTY) {
+                updateControlReferences(property, names);
+            } else if (property.canSetExpression && property.expression) {
+                var expression = property.expression.replace(/effect\("([^"]+)"\)/g, function (match, name) {
+                    return names.hasOwnProperty(name) ? 'effect("' + names[name] + '")' : match;
+                });
+                if (expression !== property.expression) {
+                    var enabled = property.expressionEnabled;
+                    property.expression = expression;
+                    property.expressionEnabled = enabled;
+                }
+            }
+        }
+    }
+
+    function migrateControls(layer) {
+        var effects = layer.property("ADBE Effect Parade");
+        var renamed = {};
+        var changed = false;
+        for (var i = 0; i < CONTROL_NAMES.length; i++) {
+            var oldName = CONTROL_NAMES[i][0];
+            var newName = CONTROL_NAMES[i][1];
+            var control = effects.property(oldName);
+            if (control && !effects.property(newName)) {
+                control.name = newName;
+                renamed[oldName] = newName;
+                changed = true;
+            }
+        }
+        if (changed) {
+            updateControlReferences(layer.property("ADBE Root Vectors Group"), renamed);
+        }
+    }
+
+    function orderControls(layer) {
+        var effects = layer.property("ADBE Effect Parade");
+        var position = 1;
+        for (var i = -1; i < CONTROL_NAMES.length; i++) {
+            var name = i < 0 ? "Progress" : CONTROL_NAMES[i][1];
+            var control = effects.property(name);
+            if (control) {
+                if (control.propertyIndex !== position) {
+                    control.moveTo(position);
+                }
+                position++;
+            }
+        }
+    }
+
     function addStrokeControls(effects, stroke) {
-        linkStyleControl(effects, stroke.property("ADBE Vector Stroke Line Cap"), "Stroke - Cap", ["Butt", "Round", "Projecting"]);
-        linkStyleControl(effects, stroke.property("ADBE Vector Stroke Line Join"), "Stroke - Join", ["Miter", "Round", "Bevel"]);
+        linkStyleControl(effects, stroke.property("ADBE Vector Stroke Line Cap"), "Shaft - Cap", ["Butt", "Round", "Projecting"]);
+        linkStyleControl(effects, stroke.property("ADBE Vector Stroke Line Join"), "Shaft - Join", ["Miter", "Round", "Bevel"]);
     }
 
     // Artwork faces +X and has a painted span of one unit across the shaft.
@@ -221,9 +292,64 @@
         case "Pentagon":
             return {paths: [[[0, -0.5], [0.66, -0.5], [1.28, 0], [0.66, 0.5], [0, 0.5]]],
                 closed: true, anchor: [0, 0]};
+        case "Feather":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [[[0.0, -0.317864], [-0.55, -0.39], [-0.49, -0.2], [-1.12, -0.48],
+                    [-1.01, -0.28], [-1.65, -0.5], [-1.03, 0.2], [-1.27, 0.24],
+                    [-0.68, 0.28], [-0.87, 0.42], [0.0, 0.317864]]],
+                inTangents: [[0.0, 0.0], [0.26, 0.08], [0.0, 0.0], [0.28, -0.03],
+                    [0.0, 0.0], [0.28, 0.19], [-0.29, 0.07], [0.0, 0.0],
+                    [-0.23, 0.12], [0.0, 0.0], [-0.16, 0.0]],
+                outTangents: [[-0.17, 0.0], [0.0, 0.0], [-0.12, -0.23], [0.0, 0.0],
+                    [-0.17, -0.17], [0.09, 0.33], [0.0, 0.0], [0.25, 0.2],
+                    [0.0, 0.0], [0.39, 0.1], [0.0, 0.0]]};
+        case "Double Vane":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [[[-0.530001, 0.0], [-1.270001, 0.5], [0.0, 0.317864], [0.0, -0.317864],
+                    [-1.270001, -0.5]]],
+                inTangents: [[-0.26, -0.02], [0.24, -0.34], [-0.25, 0.09], [0.0, 0.0],
+                    [0.43, 0.22]],
+                outTangents: [[-0.26, 0.02], [0.43, -0.22], [0.0, 0.0], [-0.25, -0.09],
+                    [0.24, 0.34]]};
+        case "Burst":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [[[0.0, -0.317864], [-0.660019, -0.5], [-1.650019, 0.0], [-0.660019, 0.5],
+                    [0.0, 0.317864]]],
+                inTangents: [[0.0, 0.0], [0.04, 0.14], [0.87, -0.04], [-0.02, -0.35],
+                    [-0.19, 0.0]],
+                outTangents: [[-0.19, 0.0], [-0.02, 0.35], [0.87, 0.04], [0.04, -0.14],
+                    [0.0, 0.0]]};
+        case "Split Tail":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [[[-0.562853, 0.012276], [-1.353429, 0.250387], [-1.363369, 0.255601], [-1.501381, 0.485621],
+                    [-1.493335, 0.50209], [0.0, 0.317864], [0.0, -0.317864], [-1.493335, -0.50209],
+                    [-1.501381, -0.485621], [-1.363369, -0.255601], [-1.353429, -0.250387], [-0.562853, -0.012276]]],
+                inTangents: [[0.012238, -0.003649], [0.303467, 0.01677], [0.002068, -0.003447], [0.0, 0.0],
+                    [-0.007824, -0.000924], [-0.486097, -0.129476], [0.0, 0.0], [0.574479, -0.067811],
+                    [-0.004053, -0.006755], [0.0, 0.0], [-0.004013, 0.000222], [-0.363597, -0.108422]],
+                outTangents: [[-0.363597, 0.108422], [-0.004013, -0.000222], [0.0, 0.0], [-0.004053, 0.006755],
+                    [0.574479, 0.067811], [0.0, 0.0], [-0.486097, 0.129476], [-0.007824, 0.000923],
+                    [0.0, 0.0], [0.002068, 0.003447], [0.303467, -0.01677], [0.012238, 0.003649]]};
+        case "Stepped Tail":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [[[-0.786295, -0.418242], [-0.593904, -0.418242], [-0.593904, -0.114193], [-0.460066, -0.114193],
+                    [-0.460066, -0.368053], [-0.292769, -0.368053], [-0.292769, -0.114193], [-0.158932, -0.114193],
+                    [-0.158932, -0.317864], [0.0, -0.317864], [0.0, 0.317864], [-0.158932, 0.317864],
+                    [-0.158932, 0.114193], [-0.292769, 0.114193], [-0.292769, 0.368053], [-0.460066, 0.368053],
+                    [-0.460066, 0.114193], [-0.593904, 0.114193], [-0.593904, 0.418242], [-0.786295, 0.418242]]],
+                inTangents: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+                outTangents: [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                    [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]};
         case "Fletching":
-            return {paths: [[[0, 0], [-0.43, -0.5], [-1.15, -0.5], [-0.77, 0],
-                [-1.15, 0.5], [-0.43, 0.5]]], closed: true, anchor: [0, 0]};
+            return {paths: [[[0.02, -SHAFT_HALF_WIDTH], [-0.43, -0.5], [-1.15, -0.5], [-0.77, 0],
+                [-1.15, 0.5], [-0.43, 0.5], [0.02, SHAFT_HALF_WIDTH]]], closed: true, anchor: [0, 0]};
         case "Hexagon":
             var halfWidth = Math.sqrt(3) / 4;
             var fullWidth = 2 * halfWidth;
@@ -384,6 +510,123 @@
                     [[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0]],
                     [[0.0,0.0],[0.0,0.0],[0.0,0.0],[0.0,0.0]]
                 ]};
+        case "Scallop":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [
+                    [[0.0, -0.1], [-0.8, -0.58], [-1.22, -0.38], [-1.1, -0.2],
+                     [-1.1, 0.2], [-1.01, 0.65], [-0.75, 0.54], [0.0, 0.1]]
+                ],
+                pathInTangents: [
+                    [[0.0, 0.0], [0.23, 0.18], [-0.02, -0.2], [-0.05, -0.03],
+                     [-0.26, -0.05], [-0.2, -0.02], [-0.08, 0.08], [-0.3, 0.0]]
+                ],
+                pathOutTangents: [
+                    [[-0.36, 0.0], [-0.21, -0.19], [0.01, 0.09], [-0.26, 0.05],
+                     [-0.2, 0.14], [0.1, 0.02], [0.23, -0.24], [0.0, 0.0]]
+                ]};
+        case "Lightning":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [
+                    [[0.0, -0.143564], [-0.360008, -0.143564], [-1.012183, 0.24999], [-0.870008, -0.493564],
+                     [-1.896731, 0.270276], [-1.240008, 0.066436], [-1.360008, 0.786436], [-0.360008, 0.145214],
+                     [0.0, 0.143564]]
+                ],
+                pathInTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0]]
+                ],
+                pathOutTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0]]
+                ]};
+        case "Tapered Coil":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [
+                    [[0.0, -0.282927], [-0.188511, -0.282927], [-0.249897, -0.315294], [-0.800525, -0.587035],
+                     [-1.413453, 0.267586], [-1.203245, 0.599663], [-0.94357, 0.708077], [-0.80361, 0.686962],
+                     [-0.773865, 0.66013], [-0.831335, 0.637326], [-1.225824, -0.002904], [-0.743725, -0.396757],
+                     [-0.395871, -0.121873], [-0.74223, 0.230695], [-0.808081, 0.042253], [-0.724898, 0.028547],
+                     [-0.685108, 0.081564], [-0.565508, 0.029481], [-0.629919, -0.159391], [-0.886774, -0.158509],
+                     [-0.987957, 0.272411], [-0.265425, 0.306112], [-0.211493, 0.282927], [0.0, 0.282927]]
+                ],
+                pathInTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.01356, 0.020465], [0.216786, -0.020115],
+                     [-0.113799, -0.405714], [-0.10209, -0.081583], [-0.095581, -0.009321], [-0.047692, 0.017427],
+                     [0.011909, 0.013299], [0.022618, 0.008378], [-0.045668, 0.272214], [-0.234494, -0.018553],
+                     [-0.039451, -0.156246], [0.237887, 0.087276], [-0.053754, 0.064826], [-0.02553, -0.018882],
+                     [-0.017028, -0.014402], [-0.017635, 0.041402], [0.06122, 0.03752], [0.078765, -0.040082],
+                     [-0.083863, -0.143967], [-0.175816, 0.190392], [-0.020401, 0.0], [0.0, 0.0]]
+                ],
+                pathOutTangents: [
+                    [[0.0, 0.0], [-0.02455, 0.0], [-0.1175, -0.177322], [-0.441912, 0.031013],
+                     [0.033799, 0.129677], [0.075335, 0.06037], [0.049194, 0.004595], [0.00929, -0.004075],
+                     [-0.00769, -0.007756], [-0.269017, -0.097602], [0.038175, -0.225955], [0.160199, 0.009192],
+                     [0.060917, 0.222335], [-0.073275, -0.027289], [0.019757, -0.023435], [0.018298, 0.013234],
+                     [0.040071, 0.029692], [0.032995, -0.066669], [-0.076091, -0.047495], [-0.160126, 0.080502],
+                     [0.153577, 0.265609], [0.01384, -0.014988], [0.0, 0.0], [0.0, 0.0]]
+                ]};
+        case "Crown":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [
+                    [[0.0, -0.5], [-0.91, -0.5], [-0.48, -0.21], [-0.96, 0.0],
+                     [-0.48, 0.21], [-0.96, 0.5], [0.0, 0.5]]
+                ],
+                pathInTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+                ],
+                pathOutTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+                ]};
+        case "Hollow Circle":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [
+                    [[-0.2, 0.25], [0.0, 0.25], [0.0, -0.25], [-0.2, -0.25]],
+                    [[-0.116432, -0.0], [-0.703347, -0.586915], [-1.290261, -0.0], [-0.703347, 0.586915]],
+                    [[-0.316432, -0.0], [-0.703347, 0.386915], [-1.090261, -0.0], [-0.703347, -0.386915]],
+                    [[-0.514119, -0.0], [-0.703347, -0.189228], [-0.892574, -0.0], [-0.703347, 0.189228]]
+                ],
+                pathInTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+                    [[-0.0, 0.324144], [0.324144, -0.0], [-0.0, -0.324144], [-0.324144, -0.0]],
+                    [[-0.0, -0.213687], [0.213687, -0.0], [-0.0, 0.213687], [-0.213687, -0.0]],
+                    [[-0.0, 0.104507], [0.104507, -0.0], [-0.0, -0.104507], [-0.104507, -0.0]]
+                ],
+                pathOutTangents: [
+                    [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]],
+                    [[0.0, -0.324144], [-0.324144, 0.0], [0.0, 0.324144], [0.324144, 0.0]],
+                    [[0.0, 0.213687], [-0.213687, 0.0], [0.0, -0.213687], [0.213687, 0.0]],
+                    [[0.0, -0.104507], [-0.104507, 0.0], [0.0, 0.104507], [0.104507, 0.0]]
+                ]};
+        case "Comb":
+            return {closed: true, anchor: [-0.02, 0],
+                paths: [
+                    [[0.0, -0.42], [-0.2, -0.42], [-0.2, -0.1], [-0.4, -0.1],
+                     [-0.4, -0.42], [-0.6, -0.42], [-0.6, -0.1], [-0.8, -0.1],
+                     [-0.8, -0.42], [-1.0, -0.42], [-1.0, -0.1], [-1.16, -0.1],
+                     [-1.16, 0.1], [-1.0, 0.1], [-1.0, 0.42], [-0.8, 0.42],
+                     [-0.8, 0.1], [-0.6, 0.1], [-0.6, 0.42], [-0.4, 0.42],
+                     [-0.4, 0.1], [-0.2, 0.1], [-0.2, 0.42], [0.0, 0.42]]
+                ],
+                pathInTangents: [
+                    [[0.0, 0.0], [0.0, -0.14], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, -0.14], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, -0.14], [0.0, 0.0], [0.0, 0.0],
+                     [-0.14, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.14],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.14],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.14]]
+                ],
+                pathOutTangents: [
+                    [[0.0, -0.14], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, -0.14], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0],
+                     [0.0, -0.14], [0.0, 0.0], [0.0, 0.0], [-0.14, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.14], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.14], [0.0, 0.0],
+                     [0.0, 0.0], [0.0, 0.0], [0.0, 0.14], [0.0, 0.0]]
+                ]};
         default:
             throw new Error("Unknown arrowhead style.");
         }
@@ -479,10 +722,11 @@
         var transform = head.property(GROUP_TRANSFORM);
         transform.property("ADBE Vector Scale").expression = [
             'var width = ' + rigReference + '.content("Shaft").content("Shaft Stroke")("' + STROKE_WIDTH + '");',
-            'var size = width * ' + BASE_HEAD_SCALE + ' * (Math.max(0, effect("Arrowhead Size")(1)) / 100);',
+            'var size = width * ' + BASE_HEAD_SCALE + ' * (Math.max(0, effect("End Symbol - Size")(1)) / 100);',
             '[size, size];'
         ].join("\n");
-        var expressions = headExpressions(rigReference, PROGRESS + " / 100");
+        ensureOffsetControl(effects, END_OFFSET);
+        var expressions = headExpressions(rigReference, PROGRESS + " / 100", END_OFFSET);
         transform.property(HEAD_POSITION).expression = expressions.position;
         var rotation = transform.property(HEAD_ROTATION);
         rotation.setValue(endpointHeading(shape.vertices, shape.inTangents, shape.outTangents, 0));
@@ -490,10 +734,10 @@
         var shaftStroke = contents.property("Shaft").property(CONTENTS).property("Shaft Stroke");
         var shaftOpacity = shaftStroke.property("ADBE Vector Stroke Opacity");
         var headOpacity = transform.property(HEAD_OPACITY);
-        linkStyleControl(effects, shaftOpacity, "Opacity - Shaft");
-        linkStyleControl(effects, headOpacity, "Opacity - Arrowhead");
+        linkStyleControl(effects, shaftOpacity, "Shaft - Opacity");
+        linkStyleControl(effects, headOpacity, "End Symbol - Opacity");
         headOpacity.expression = HEAD_OPACITY_EXPRESSION;
-        shaftOpacity.expression = 'clamp(effect("Opacity - Shaft")(1), 0, 100);';
+        shaftOpacity.expression = 'clamp(effect("Shaft - Opacity")(1), 0, 100);';
         addStrokeControls(effects, shaftStroke);
     }
 
@@ -517,14 +761,31 @@
         return fallback;
     }
 
-    function headExpressions(rigReference, progress) {
+    function ensureOffsetControl(effects, name) {
+        if (!effects.property(name)) {
+            var control = effects.addProperty("ADBE Slider Control");
+            control.name = name;
+            control.property(1).setValue(0);
+        }
+    }
+
+    function offsetPositionExpression(name) {
+        return [
+            "var point = path.pointOnPath(progress);",
+            'var offset = effect("' + name + '")(1);',
+            'var angle = degreesToRadians(thisProperty.propertyGroup(1)("' + HEAD_ROTATION + '"));',
+            "[point[0] + offset * Math.cos(angle), point[1] + offset * Math.sin(angle)];"
+        ].join("\n");
+    }
+
+    function headExpressions(rigReference, progress, offsetControl) {
         var sample = [
             'var shaft = ' + rigReference + '.content("Shaft");',
             'var path = shaft.content("Shaft Path").path;',
             "var progress = " + progress + ";"
         ].join("\n") + "\n";
 
-        return {position: sample + "path.pointOnPath(progress);", rotation: endpointHeading.toString() + "\n" + sample + [
+        return {position: sample + offsetPositionExpression(offsetControl), rotation: endpointHeading.toString() + "\n" + sample + [
             "var heading;",
             "if (progress >= 0.999999) {",
             "    heading = endpointHeading(path.points(), path.inTangents(), path.outTangents(), value);",
@@ -752,7 +1013,10 @@
             throw new Error("Unlock the arrow layer and its custom start symbol first.");
         }
         if (existing && customSource) {
-            linkStartOpacity(layer, existing.property(GROUP_TRANSFORM));
+            var existingTransform = existing.property(GROUP_TRANSFORM);
+            linkStartOpacity(layer, existingTransform);
+            ensureOffsetControl(layer.property("ADBE Effect Parade"), START_OFFSET);
+            existingTransform.property(HEAD_POSITION).expression = headExpressions(arrow.reference, "0", START_OFFSET).position;
             installCustomHead(layer, arrow, customSource, true);
             return;
         }
@@ -770,17 +1034,18 @@
             artwork.name = HEAD_ARTWORK;
             addArtworkGroup(artwork, customSource ? DEFAULT_HEAD_STYLE : style, color, [0, 0], 100);
             var transform = symbol.property(GROUP_TRANSFORM);
-            var expressions = headExpressions(arrow.reference, "0");
+            var effects = layer.property("ADBE Effect Parade");
+            ensureOffsetControl(effects, START_OFFSET);
+            var expressions = headExpressions(arrow.reference, "0", START_OFFSET);
             transform.property(HEAD_POSITION).expression = expressions.position;
             transform.property(HEAD_ROTATION).expression = expressions.rotation;
-            var effects = layer.property("ADBE Effect Parade");
-            if (!effects.property("Start Symbol Size")) {
+            if (!effects.property("Start Symbol - Size")) {
                 var size = effects.addProperty("ADBE Slider Control");
-                size.name = "Start Symbol Size";
+                size.name = "Start Symbol - Size";
                 size.property(1).setValue(100);
             }
             transform.property("ADBE Vector Scale").expression =
-                'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Start Symbol Size")(1)) / 100;\n[size, size];';
+                'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Start Symbol - Size")(1)) / 100;\n[size, size];';
             linkStartOpacity(layer, transform);
             if (customSource) {
                 installCustomHead(layer, findArrow(layer), customSource, true);
@@ -801,8 +1066,8 @@
 
     function linkStartOpacity(layer, transform) {
         var opacity = transform.property(HEAD_OPACITY);
-        linkStyleControl(layer.property("ADBE Effect Parade"), opacity, "Opacity - Start Symbol");
-        opacity.expression = 'clamp(effect("Opacity - Start Symbol")(1), 0, 100);';
+        linkStyleControl(layer.property("ADBE Effect Parade"), opacity, "Start Symbol - Opacity");
+        opacity.expression = 'clamp(effect("Start Symbol - Opacity")(1), 0, 100);';
     }
 
     function removeEndpoint(atStart) {
@@ -866,6 +1131,75 @@
         }
     }
 
+    function flipSymbolArtwork(arrow, companion, atStart, horizontal) {
+        if (companion) {
+            var linkedScale = companion.property("ADBE Transform Group").property("ADBE Scale");
+            var expression = linkedScale.expression;
+            var result = companion.threeDLayer ? "[x, y, size];" : "[x, y];";
+            if (companion.locked || expression.slice(-result.length) !== result) {
+                throw new Error("Unlock the custom symbol and restore its Arrow Builder scale expression.");
+            }
+            var flip = horizontal ? "x = -x; // Arrow Builder horizontal flip\n" :
+                "y = -y; // Arrow Builder vertical flip\n";
+            linkedScale.expression = expression.indexOf(flip) < 0 ?
+                expression.slice(0, -result.length) + flip + result : expression.replace(flip, "");
+            return true;
+        }
+
+        var symbol = atStart && arrow.contents.property(START_SYMBOL);
+        var contents = atStart ? (symbol && symbol.property(CONTENTS)) : arrow.headContents;
+        var artwork = contents && contents.property(HEAD_ARTWORK);
+        if (!artwork || artwork.matchName !== GROUP) {
+            return false;
+        }
+        var scale = artwork.property(GROUP_TRANSFORM).property("ADBE Vector Scale");
+        if (scale.expressionEnabled) {
+            throw new Error("The symbol artwork has its own scale expression.");
+        }
+        var axis = horizontal ? 0 : 1;
+        if (scale.numKeys) {
+            for (var key = 1; key <= scale.numKeys; key++) {
+                var keyed = scale.keyValue(key);
+                keyed[axis] = -keyed[axis];
+                scale.setValueAtKey(key, keyed);
+            }
+        } else {
+            var value = scale.value;
+            value[axis] = -value[axis];
+            scale.setValue(value);
+        }
+        return true;
+    }
+
+    function flipEndpoint(atStart, horizontal) {
+        var comp = app.project.activeItem;
+        var layers = comp instanceof CompItem ? comp.selectedLayers : [];
+        var flipped = false;
+        var failures = [];
+        app.beginUndoGroup(horizontal ? "Flip Symbol Horizontally" : "Flip Symbol Vertically");
+        try {
+            for (var i = 0; i < layers.length; i++) {
+                var layer = layers[i];
+                var arrow = !layer.locked && findArrow(layer);
+                if (!arrow) {
+                    continue;
+                }
+                try {
+                    flipped = flipSymbolArtwork(arrow, customHeadLayer(layer, atStart), atStart, horizontal) || flipped;
+                } catch (error) {
+                    failures.push(layer.name + ": " + error.toString());
+                }
+            }
+        } finally {
+            app.endUndoGroup();
+        }
+        if (failures.length) {
+            alert("Could not flip artwork on these layers:\n" + failures.join("\n"));
+        } else if (!flipped) {
+            alert("Select an unlocked Arrow Builder layer with artwork at the chosen endpoint.");
+        }
+    }
+
     function replaceArrowhead(layer, arrow, style, time) {
         var contents = arrow.headContents;
         var existing = contents.property(HEAD_ARTWORK);
@@ -883,7 +1217,7 @@
         var attachment = grouped ? existing.property(GROUP_TRANSFORM).property(HEAD_POSITION).valueAtTime(time, false) :
             arrow.head.property("ADBE Vector Anchor").valueAtTime(time, false);
         var scale = 100;
-        if (!layer.property("ADBE Effect Parade").property("Arrowhead Size")) {
+        if (!layer.property("ADBE Effect Parade").property("End Symbol - Size")) {
             var stroke = arrow.shaft.property(STROKE);
             var width = stroke ? stroke.property(STROKE_WIDTH).valueAtTime(time, false) : DEFAULT_STROKE_WIDTH;
             scale = width * BASE_HEAD_SCALE;
@@ -947,11 +1281,12 @@
         removeKeys(end);
         removeKeys(position);
         removeKeys(rotation);
-        var expressions = headExpressions(arrow.reference, headProgress + " / 100");
+        ensureOffsetControl(effects, END_OFFSET);
+        var expressions = headExpressions(arrow.reference, headProgress + " / 100", END_OFFSET);
         end.expression = PROGRESS + ";";
         position.expression = expressions.position;
         rotation.expression = expressions.rotation;
-        arrow.head.property(HEAD_OPACITY).expression = effects.property("Opacity - Arrowhead") ?
+        arrow.head.property(HEAD_OPACITY).expression = effects.property("End Symbol - Opacity") ?
             HEAD_OPACITY_EXPRESSION : LEGACY_HEAD_OPACITY;
         return trim;
     }
@@ -998,7 +1333,9 @@
             for (i = 0; i < arrows.length; i++) {
                 var entry = arrows[i];
                 try {
+                    migrateControls(entry.layer);
                     applyArrowAnimation(entry.layer, entry.arrow, action);
+                    orderControls(entry.layer);
                 } catch (error) {
                     failures.push(entry.layer.name + ": " + error.toString());
                 }
@@ -1073,7 +1410,7 @@
         progress.name = "Progress";
         progress.property(1).setValue(100);
         var size = rig.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
-        size.name = "Arrowhead Size";
+        size.name = "End Symbol - Size";
         size.property(1).setValue(100);
 
         addRigContents(rig.property("ADBE Root Vectors Group"), path, shape, time, style, stroke,
@@ -1159,6 +1496,7 @@
                         }
                         installedCustomHead = installedCustomHead || !!customSource;
                     }
+                    orderControls(batch.rigs[batch.rigs.length - 1]);
                 }
             }
 
@@ -1188,12 +1526,26 @@
                     batch.rigs[i].selected = true;
                 }
                 lastBuild = batch;
-                deleteLast.enabled = true;
+                setDeleteLastEnabled(true);
             }
 
             for (i = 0; i < replacements.length; i++) {
                 var replacement = replacements[i];
                 try {
+                    if (replacement.layer.locked) {
+                        throw new Error("Unlock the arrow layer first.");
+                    }
+                    migrateControls(replacement.layer);
+                    if (!atStart) {
+                        var endPosition = replacement.arrow.head.property(HEAD_POSITION);
+                        var priorExpression = endPosition.expression;
+                        var priorPosition = "path.pointOnPath(progress);";
+                        if (priorExpression.slice(-priorPosition.length) === priorPosition) {
+                            ensureOffsetControl(replacement.layer.property("ADBE Effect Parade"), END_OFFSET);
+                            endPosition.expression = priorExpression.slice(0, -priorPosition.length) +
+                                offsetPositionExpression(END_OFFSET);
+                        }
+                    }
                     if (atStart) {
                         applyStartSymbol(replacement.layer, replacement.arrow, style, time, customSource);
                         installedCustomHead = installedCustomHead || !!customSource;
@@ -1210,6 +1562,7 @@
                             customHead.remove();
                         }
                     }
+                    orderControls(replacement.layer);
                 } catch (error) {
                     replacementFailures.push(replacement.layer.name + ": " + error.toString());
                 }
@@ -1283,7 +1636,7 @@
         try {
             removeBuild(batch);
             lastBuild = null;
-            deleteLast.enabled = false;
+            setDeleteLastEnabled(false);
             if (isValid(batch.comp) && app.project.activeItem instanceof CompItem &&
                 app.project.activeItem.id === batch.comp.id) {
                 var selection = batch.comp.selectedLayers;
@@ -1406,24 +1759,69 @@
     var tabs = panel.add("tabbedpanel");
     tabs.alignment = ["fill", "fill"];
     var buildTab = tabs.add("tab", undefined, "Build & Edit");
-    var animationTab = tabs.add("tab", undefined, "Animation");
+    var animationTab = tabs.add("tab", undefined, "Animate");
     buildTab.orientation = animationTab.orientation = "column";
     buildTab.alignChildren = animationTab.alignChildren = ["fill", "top"];
     tabs.selection = buildTab;
 
+    var iconWidth = 42;
+    var gridSpacing = 4;
+    var gridMargin = 8;
+    var columnGap = 16;
     var endpointRow = buildTab.add("group");
-    endpointRow.add("statictext", undefined, "Apply to");
-    var endpoint = endpointRow.add("dropdownlist", undefined, ["Start", "End"]);
+    endpointRow.spacing = columnGap;
+    var endpointControls = endpointRow.add("group");
+    endpointControls.preferredSize.width = 3 * iconWidth + 2 * gridSpacing + 2 * gridMargin;
+    endpointControls.add("statictext", undefined, "Apply to");
+    var endpoint = endpointControls.add("dropdownlist", undefined, ["Start", "End"]);
     endpoint.selection = 1;
+
+    function addFlipButton(row, horizontal) {
+        var button = row.add("button", undefined, "");
+        button.preferredSize = [32, 26];
+        button.helpTip = horizontal ? "Flip symbol horizontally" : "Flip symbol vertically";
+        button.onDraw = function () {
+            var g = button.graphics;
+            var x = button.size.width / 2;
+            var y = button.size.height / 2;
+            var ink = [0.94, 0.94, 0.94, 1];
+            g.drawOSControl();
+            g.newPath();
+            g.moveTo(x + (horizontal ? 0 : -9), y + (horizontal ? -9 : 0));
+            g.lineTo(x + (horizontal ? 0 : 9), y + (horizontal ? 9 : 0));
+            g.strokePath(g.newPen(g.PenType.SOLID_COLOR, ink, 1));
+            g.newPath();
+            for (var direction = -1; direction <= 1; direction += 2) {
+                if (horizontal) {
+                    g.moveTo(x + direction * 2, y);
+                    g.lineTo(x + direction * 9, y - 5);
+                    g.lineTo(x + direction * 9, y + 5);
+                } else {
+                    g.moveTo(x, y + direction * 2);
+                    g.lineTo(x - 5, y + direction * 9);
+                    g.lineTo(x + 5, y + direction * 9);
+                }
+                g.closePath();
+            }
+            g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR, ink));
+        };
+        button.onClick = function () {
+            flipEndpoint(endpoint.selection.index === 0, horizontal);
+        };
+    }
+
+    var flipControls = endpointRow.add("group");
+    flipControls.spacing = gridSpacing;
+    addFlipButton(flipControls, true);
+    addFlipButton(flipControls, false);
+
     var selectedStyle = DEFAULT_HEAD_STYLE;
     var selectedButton = null;
-    var styles = HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]);
-    var styleRow;
 
     function addHeadButton(row, style) {
         var button = row.add("button", undefined, "");
-        button.preferredSize = [42, 30];
-        button.maximumSize.width = 42;
+        button.preferredSize = [iconWidth, 30];
+        button.maximumSize.width = iconWidth;
         button.alignment = ["fill", "fill"];
         button.helpTip = style;
         var artwork = style === CUSTOM_HEAD_STYLE ? null : headArtwork(style);
@@ -1449,15 +1847,28 @@
         }
     }
 
-    for (var styleIndex = 0; styleIndex < styles.length; styleIndex++) {
-        if (styleIndex % 5 === 0) {
-            styleRow = buildTab.add("group");
-            styleRow.margins = 0;
-            styleRow.spacing = 4;
-            styleRow.alignChildren = ["fill", "fill"];
+    function addStyleGrid(parent, title, styles) {
+        var group = parent.add("panel", undefined, title);
+        group.orientation = "column";
+        group.margins = [gridMargin, 16, gridMargin, gridMargin];
+        group.alignChildren = ["left", "top"];
+        var row;
+        for (var i = 0; i < styles.length; i++) {
+            if (i % 3 === 0) {
+                row = group.add("group");
+                row.spacing = gridSpacing;
+                row.margins = 0;
+            }
+            addHeadButton(row, styles[i]);
         }
-        addHeadButton(styleRow, styles[styleIndex]);
     }
+
+    var styleGroups = buildTab.add("group");
+    styleGroups.orientation = "row";
+    styleGroups.alignChildren = ["left", "top"];
+    styleGroups.spacing = columnGap;
+    addStyleGrid(styleGroups, "End Designs", HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]));
+    addStyleGrid(styleGroups, "Start Designs", START_STYLES);
     var build = buildTab.add("button", undefined, "Build Arrow");
     build.helpTip = "Select shape layers or open Bézier paths to build one arrow per path. Select Arrow Builder layers to replace their heads.";
     build.onClick = function () {
@@ -1486,10 +1897,21 @@
     addAnimationButton("Animate Shaft Only", "shaft");
     addAnimationButton("Animate Arrowhead Only", "head");
     addAnimationButton("Remove All Animation", "reset");
-    var deleteLast = buildTab.add("button", undefined, "Delete Last Build");
-    deleteLast.helpTip = "Delete the arrows from the last build and restore source visibility.";
-    deleteLast.enabled = false;
-    deleteLast.onClick = deleteLastArrow;
+    function addDeleteLastButton(tab) {
+        var button = tab.add("button", undefined, "Delete Last Build");
+        button.helpTip = "Delete the arrows from the last build and restore source visibility.";
+        button.enabled = false;
+        button.onClick = deleteLastArrow;
+        return button;
+    }
+
+    var deleteLastButtons = [addDeleteLastButton(buildTab), addDeleteLastButton(animationTab)];
+
+    function setDeleteLastEnabled(enabled) {
+        for (var i = 0; i < deleteLastButtons.length; i++) {
+            deleteLastButtons[i].enabled = enabled;
+        }
+    }
     panel.onResizing = panel.onResize = function () {
         this.layout.resize();
     };
