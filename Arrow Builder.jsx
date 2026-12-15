@@ -1,14 +1,14 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 57
+// Modification number: 61
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
-// - Editable shaft, 31 built-in arrowhead styles, and custom artwork from layers in the active composition.
+// - Editable shaft, 39 built-in arrowhead styles, and custom artwork from layers in the active composition.
 // - Replaces the head artwork in a selected Arrow Builder layer.
 // - Matches the source path's solid stroke color when available.
-// - Keyframeable End Symbol - Size slider relative to shaft stroke width, defaulting to 100%.
+// - Keyframeable Head - Size slider relative to shaft stroke width, defaulting to 100%.
 // - Keyframeable Progress slider that drives Trim Paths End.
 // - Arrowhead follows the visible stroke endpoint and rotates along its tangent.
 // - Builds in the direction set by the source path's Reverse Path Direction switch.
@@ -35,8 +35,8 @@
     var DEFAULT_STROKE_WIDTH = 4;
     var BASE_HEAD_SCALE = 157.3;
     var SHAFT_HALF_WIDTH = 50 / BASE_HEAD_SCALE;
-    var START_OFFSET = "Start Symbol - Offset";
-    var END_OFFSET = "End Symbol - Offset";
+    var START_OFFSET = "Tail - Offset";
+    var END_OFFSET = "Head - Offset";
     var CUSTOM_HEAD_SCALE_MULTIPLIER = 2.10;
     var CUSTOM_HEAD_TAG = "Arrow Builder: Custom Arrowhead";
     var CUSTOM_START_TAG = "Arrow Builder: Custom Start Symbol";
@@ -47,35 +47,45 @@
     var DEFAULT_HEAD_STYLE = "Triangle";
     var CUSTOM_HEAD_STYLE = "Custom Arrowhead…";
     var HEAD_STYLES = [
-        "Asterisk", "Bee", "Capsule", "Car", "Circle", "Curved Arrowhead", "Dart",
-        "Diamond", "End Bar", "Harpoon", "Hexagon", "Pentagon", "Pointing Hand", "Rocket", "Scissors", "Spade",
-        "Square", "Stealth", DEFAULT_HEAD_STYLE
+        "Asterisk", "Bee", "Capsule", "Car", "Chisel", "Classic", "Concorde",
+        "Curved Arrowhead", "Dart", "Harpoon", "Leaf", "Pentagon", "Petal", "Pointing Hand",
+        "Rocket", "Scissors", "Spaceship", "Spade", "Stealth", DEFAULT_HEAD_STYLE
     ];
     var START_STYLES = [
-        "Burst", "Comb", "Crown", "Double Vane", "Feather", "Fletching",
-        "Hollow Circle", "Lightning", "Scallop", "Split Tail", "Stepped Tail", "Tapered Coil"
+        "Burst", "Cascade", "Circle", "Comb", "Crown", "Diamond", "Double Vane",
+        "End Bar", "Feather", "Fletching", "Hexagon", "Hollow Circle", "Lightning", "Scallop",
+        "Split Tail", "Square", "Stagger", "Stepped Tail", "Tapered Coil"
     ];
     var TRIM = "ADBE Vector Filter - Trim";
+    var TRIM_START = "ADBE Vector Trim Start";
     var TRIM_END = "ADBE Vector Trim End";
     var HEAD_POSITION = "ADBE Vector Position";
     var HEAD_ROTATION = "ADBE Vector Rotation";
     var HEAD_OPACITY = "ADBE Vector Group Opacity";
     var PROGRESS = 'clamp(effect("Progress")(1), 0, 100)';
-    var HEAD_PROGRESS_CONTROL = "End Symbol - Progress";
+    var HEAD_PROGRESS_CONTROL = "Head - Progress";
+    var TAIL_PROGRESS_CONTROL = "Tail - Progress";
+    var SHAFT_REMAINING_CONTROL = "Shaft - Remaining";
+    var TAIL_PROGRESS = 'clamp(effect("' + TAIL_PROGRESS_CONTROL + '")(1), 0, 100)';
+    var SHAFT_REMAINING = 'clamp(effect("' + SHAFT_REMAINING_CONTROL + '")(1), 0, 100)';
+    var WIPE_START = 'Math.min(' + PROGRESS + ', ' + TAIL_PROGRESS + ' * (1 - ' + SHAFT_REMAINING + ' / 100))';
+    var WIPE_COMPLETE = '(' + TAIL_PROGRESS + ' >= 100 && ' + SHAFT_REMAINING + ' === 0)';
     var CONTROL_NAMES = [
         ["Opacity - Shaft", "Shaft - Opacity"],
         ["Stroke - Cap", "Shaft - Cap"],
         ["Stroke - Join", "Shaft - Join"],
-        ["Start Symbol Size", "Start Symbol - Size"],
-        ["Opacity - Start Symbol", "Start Symbol - Opacity"],
-        ["Start Symbol Offset", "Start Symbol - Offset"],
-        ["Arrowhead Size", "End Symbol - Size"],
-        ["Opacity - Arrowhead", "End Symbol - Opacity"],
-        ["End Symbol Offset", "End Symbol - Offset"],
-        ["Arrowhead Progress", "End Symbol - Progress"]
+        [null, SHAFT_REMAINING_CONTROL],
+        ["Start Symbol Size", "Tail - Size", "Start Symbol - Size"],
+        ["Opacity - Start Symbol", "Tail - Opacity", "Start Symbol - Opacity"],
+        ["Start Symbol Offset", "Tail - Offset", "Start Symbol - Offset"],
+        [null, TAIL_PROGRESS_CONTROL, "Start Symbol - Progress"],
+        ["Arrowhead Size", "Head - Size", "End Symbol - Size"],
+        ["Opacity - Arrowhead", "Head - Opacity", "End Symbol - Opacity"],
+        ["End Symbol Offset", "Head - Offset", "End Symbol - Offset"],
+        ["Arrowhead Progress", HEAD_PROGRESS_CONTROL, "End Symbol - Progress"]
     ];
     var LEGACY_HEAD_OPACITY = 'effect("Progress")(1) > 0 ? value : 0;';
-    var HEAD_OPACITY_CONTROL = 'clamp(effect("End Symbol - Opacity")(1), 0, 100);';
+    var HEAD_OPACITY_CONTROL = 'clamp(effect("Head - Opacity")(1), 0, 100);';
     var HEAD_OPACITY_EXPRESSION = 'effect("Progress")(1) > 0 ? ' + HEAD_OPACITY_CONTROL.slice(0, -1) + ' : 0;';
     var lastBuild = null;
     var GROUP_TRANSFORM_PROPERTIES = [
@@ -223,9 +233,14 @@
         var renamed = {};
         var changed = false;
         for (var i = 0; i < CONTROL_NAMES.length; i++) {
-            var oldName = CONTROL_NAMES[i][0];
-            var newName = CONTROL_NAMES[i][1];
-            var control = effects.property(oldName);
+            var names = CONTROL_NAMES[i];
+            var newName = names[1];
+            var oldName = names[2];
+            var control = oldName && effects.property(oldName);
+            if (!control) {
+                oldName = names[0];
+                control = oldName && effects.property(oldName);
+            }
             if (control && !effects.property(newName)) {
                 control.name = newName;
                 renamed[oldName] = newName;
@@ -627,6 +642,107 @@
                      [0.0, 0.0], [0.0, 0.0], [0.0, 0.14], [0.0, 0.0],
                      [0.0, 0.0], [0.0, 0.0], [0.0, 0.14], [0.0, 0.0]]
                 ]};
+        case "Spaceship":
+            return {closed: true, anchor: [0.0, 0.0],
+                paths: [
+                    [[0.869839, 0.178942], [0.983337, 0.178942], [1.023339, 0.119492], [1.130696, 0.108245],
+                     [1.130696, -0.108245], [1.023339, -0.119492], [0.983337, -0.178943], [0.869839, -0.178943],
+                     [0.809836, -0.261832], [-0.020457, -0.261832], [-0.020457, 0.050003], [-0.020457, 0.261832],
+                     [0.809836, 0.261832]],
+                    [[0.726853, 0.114473], [0.726853, -0.114473], [0.9558, -0.114473], [0.9558, 0.114473]],
+                    [[0.311102, -0.396912], [0.229427, -0.396912], [0.229427, -0.439253], [0.147429, -0.439253],
+                     [0.147429, -0.479081], [0.093544, -0.479081], [0.093544, -0.532965], [-0.227593, -0.532965],
+                     [-0.187591, -0.425197], [-0.105593, -0.425197], [-0.105593, -0.354913], [-0.054328, -0.354913],
+                     [-0.054328, -0.292532], [0.401108, -0.292532]],
+                    [[0.034974, -0.366627], [0.034974, -0.439253], [0.121658, -0.439253], [0.121658, -0.366627]],
+                    [[0.401108, 0.292532], [-0.054328, 0.292532], [-0.054328, 0.354913], [-0.105593, 0.354913],
+                     [-0.105593, 0.425197], [-0.187591, 0.425197], [-0.227593, 0.532965], [0.093544, 0.532965],
+                     [0.093544, 0.479081], [0.147429, 0.479081], [0.147429, 0.439253], [0.229427, 0.439253],
+                     [0.229427, 0.396912], [0.311102, 0.396912]],
+                    [[0.121658, 0.366627], [0.121658, 0.439253], [0.034974, 0.439253], [0.034974, 0.366627]]
+                ]};
+        case "Stagger":
+            return {closed: true, anchor: [0.0, 0.0],
+                paths: [
+                    [[0.027491, -0.317864], [-0.821939, -0.317864], [-0.538796, 0.0], [-0.821939, 0.317864],
+                     [0.027491, 0.317864], [0.027491, 0.0]],
+                    [[-0.958143, -0.317864], [-1.52443, -0.317864], [-1.241286, 0.0], [-1.52443, 0.317864],
+                     [-0.958143, 0.317864], [-0.675, 0.0]],
+                    [[-1.660633, -0.317864], [-2.22692, -0.317864], [-1.943777, 0.0], [-2.22692, 0.317864],
+                     [-1.660633, 0.317864], [-1.37749, 0.0]]
+                ]};
+        case "Cascade":
+            return {closed: true, anchor: [0.0, 0.0],
+                paths: [
+                    [[0.025557, -0.317864], [-0.696081, -0.317864], [-0.412938, -0.0], [-0.696081, 0.317864],
+                     [0.025557, 0.317864], [0.025557, -0.0]],
+                    [[-0.832285, -0.317864], [-1.398572, -0.317864], [-1.115428, -0.0], [-1.398572, 0.317864],
+                     [-0.832285, 0.317864], [-0.549142, -0.0]],
+                    [[-1.534775, -0.317864], [-2.101062, -0.317864], [-1.817919, -0.0], [-2.101062, 0.317864],
+                     [-1.534775, 0.317864], [-1.251632, -0.0]],
+                    [[-2.217783, 0.317864], [-1.93464, -0.0], [-2.217783, -0.317864]]
+                ]};
+        case "Chisel":
+            return {closed: true, anchor: [0.0, -0.0],
+                paths: [
+                    [[1.331718, -0.0], [0.377195, -0.551094], [-0.047345, -0.0], [0.377195, 0.551094]]
+                ]};
+        case "Leaf":
+            return {closed: true, anchor: [0.0, 0.0],
+                paths: [
+                    [[1.221526, -0.02201], [0.642531, -0.356292], [0.148428, -0.258498], [-0.028251, -0.029152],
+                     [-0.028251, 0.029152], [0.148428, 0.258498], [0.642531, 0.356292], [1.221526, 0.02201]]
+                ],
+                pathInTangents: [
+                    [[0.016943, 0.009782], [0.0, 0.0], [0.116935, -0.151793], [0.0, 0.0],
+                     [-0.013236, -0.017181], [0.0, 0.0], [-0.16594, 0.095806], [0.0, 0.0]]
+                ],
+                pathOutTangents: [
+                    [[0.0, 0.0], [-0.16594, -0.095806], [0.0, 0.0], [-0.013236, 0.017181],
+                     [0.0, 0.0], [0.116935, 0.151793], [0.0, 0.0], [0.016943, -0.009782]]
+                ]};
+        case "Petal":
+            return {closed: true, anchor: [0.0, -0.0],
+                paths: [
+                    [[-0.023677, -0.0], [0.093991, 0.410452], [1.009677, 0.031348], [1.009677, -0.031348],
+                     [0.093991, -0.410452]]
+                ],
+                pathInTangents: [
+                    [[0.0, -0.061595], [0.0, 0.00106], [-0.131292, 0.120575], [0.018393, 0.016892],
+                     [0.366055, -0.013843]]
+                ],
+                pathOutTangents: [
+                    [[0.0, 0.089123], [0.366055, 0.013843], [0.018393, -0.016892], [-0.131292, -0.120575],
+                     [0.0, -0.00106]]
+                ]};
+        case "Classic":
+            return {closed: true, anchor: [0.0, -0.0],
+                paths: [
+                    [[-0.035131, 0.050127], [-0.055267, 0.400672], [-0.034434, 0.42496], [0.902577, 0.028262],
+                     [0.902577, -0.028262], [-0.034434, -0.42496], [-0.055267, -0.400672], [-0.035131, -0.050127]]
+                ],
+                pathInTangents: [
+                    [[-0.012944, -0.032184], [0.045694, -0.15346], [-0.013728, 0.002015], [-0.189881, 0.220003],
+                     [0.013966, 0.016181], [0.302852, 0.044462], [-0.00396, -0.013298], [0.03227, -0.080237]]
+                ],
+                pathOutTangents: [
+                    [[0.03227, 0.080237], [-0.00396, 0.013298], [0.302852, -0.044462], [0.013966, -0.016181],
+                     [-0.189881, -0.220003], [-0.013728, -0.002015], [0.045694, 0.15346], [-0.012944, 0.032184]]
+                ]};
+        case "Concorde":
+            return {closed: true, anchor: [0.0, 0.0],
+                paths: [
+                    [[-0.045342, 0.022495], [-0.052609, 0.418006], [-0.033025, 0.440208], [0.890967, 0.015309],
+                     [0.890967, -0.015309], [-0.033025, -0.440208], [-0.052609, -0.418006], [-0.045342, -0.022495]]
+                ],
+                pathInTangents: [
+                    [[-0.008258, -0.013963], [0.054106, -0.180378], [-0.012711, 0.002307], [-0.444094, 0.104907],
+                     [0.016229, 0.003834], [0.293976, 0.053364], [-0.003712, -0.012374], [0.049262, -0.083296]]
+                ],
+                pathOutTangents: [
+                    [[0.049262, 0.083296], [-0.003712, 0.012374], [0.293976, -0.053364], [0.016229, -0.003834],
+                     [-0.444094, -0.104907], [-0.012711, -0.002307], [0.054106, 0.180378], [-0.008258, 0.013963]]
+                ]};
         default:
             throw new Error("Unknown arrowhead style.");
         }
@@ -722,10 +838,10 @@
         var transform = head.property(GROUP_TRANSFORM);
         transform.property("ADBE Vector Scale").expression = [
             'var width = ' + rigReference + '.content("Shaft").content("Shaft Stroke")("' + STROKE_WIDTH + '");',
-            'var size = width * ' + BASE_HEAD_SCALE + ' * (Math.max(0, effect("End Symbol - Size")(1)) / 100);',
+            'var size = width * ' + BASE_HEAD_SCALE + ' * (Math.max(0, effect("Head - Size")(1)) / 100);',
             '[size, size];'
         ].join("\n");
-        ensureOffsetControl(effects, END_OFFSET);
+        ensureSlider(effects, END_OFFSET, 0);
         var expressions = headExpressions(rigReference, PROGRESS + " / 100", END_OFFSET);
         transform.property(HEAD_POSITION).expression = expressions.position;
         var rotation = transform.property(HEAD_ROTATION);
@@ -735,7 +851,7 @@
         var shaftOpacity = shaftStroke.property("ADBE Vector Stroke Opacity");
         var headOpacity = transform.property(HEAD_OPACITY);
         linkStyleControl(effects, shaftOpacity, "Shaft - Opacity");
-        linkStyleControl(effects, headOpacity, "End Symbol - Opacity");
+        linkStyleControl(effects, headOpacity, "Head - Opacity");
         headOpacity.expression = HEAD_OPACITY_EXPRESSION;
         shaftOpacity.expression = 'clamp(effect("Shaft - Opacity")(1), 0, 100);';
         addStrokeControls(effects, shaftStroke);
@@ -761,11 +877,11 @@
         return fallback;
     }
 
-    function ensureOffsetControl(effects, name) {
+    function ensureSlider(effects, name, initial) {
         if (!effects.property(name)) {
             var control = effects.addProperty("ADBE Slider Control");
             control.name = name;
-            control.property(1).setValue(0);
+            control.property(1).setValue(initial);
         }
     }
 
@@ -1015,8 +1131,7 @@
         if (existing && customSource) {
             var existingTransform = existing.property(GROUP_TRANSFORM);
             linkStartOpacity(layer, existingTransform);
-            ensureOffsetControl(layer.property("ADBE Effect Parade"), START_OFFSET);
-            existingTransform.property(HEAD_POSITION).expression = headExpressions(arrow.reference, "0", START_OFFSET).position;
+            linkStartMotion(arrow, existingTransform, layer.property("ADBE Effect Parade"), isWiping(arrow));
             installCustomHead(layer, arrow, customSource, true);
             return;
         }
@@ -1025,6 +1140,7 @@
         var color = stroke ? stroke.property(STROKE_COLOR).valueAtTime(time, false) : [1, 1, 1];
         var width = stroke ? arrow.reference + '.content("Shaft").content(' + stroke.propertyIndex +
             ')("' + STROKE_WIDTH + '")' : String(DEFAULT_STROKE_WIDTH);
+        var wipe = isWiping(arrow);
         var oldIndex = existing ? existing.propertyIndex : 0;
         var symbol = arrow.contents.addProperty(GROUP);
         var index = symbol.propertyIndex;
@@ -1035,18 +1151,15 @@
             addArtworkGroup(artwork, customSource ? DEFAULT_HEAD_STYLE : style, color, [0, 0], 100);
             var transform = symbol.property(GROUP_TRANSFORM);
             var effects = layer.property("ADBE Effect Parade");
-            ensureOffsetControl(effects, START_OFFSET);
-            var expressions = headExpressions(arrow.reference, "0", START_OFFSET);
-            transform.property(HEAD_POSITION).expression = expressions.position;
-            transform.property(HEAD_ROTATION).expression = expressions.rotation;
-            if (!effects.property("Start Symbol - Size")) {
+            if (!effects.property("Tail - Size")) {
                 var size = effects.addProperty("ADBE Slider Control");
-                size.name = "Start Symbol - Size";
+                size.name = "Tail - Size";
                 size.property(1).setValue(100);
             }
             transform.property("ADBE Vector Scale").expression =
-                'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Start Symbol - Size")(1)) / 100;\n[size, size];';
+                'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Tail - Size")(1)) / 100;\n[size, size];';
             linkStartOpacity(layer, transform);
+            linkStartMotion(arrow, transform, effects, wipe);
             if (customSource) {
                 installCustomHead(layer, findArrow(layer), customSource, true);
             }
@@ -1066,8 +1179,24 @@
 
     function linkStartOpacity(layer, transform) {
         var opacity = transform.property(HEAD_OPACITY);
-        linkStyleControl(layer.property("ADBE Effect Parade"), opacity, "Start Symbol - Opacity");
-        opacity.expression = 'clamp(effect("Start Symbol - Opacity")(1), 0, 100);';
+        linkStyleControl(layer.property("ADBE Effect Parade"), opacity, "Tail - Opacity");
+        opacity.expression = 'clamp(effect("Tail - Opacity")(1), 0, 100);';
+    }
+
+    function isWiping(arrow) {
+        var trim = arrow.shaft.property(TRIM);
+        return trim && trim.property(TRIM_START).expression === WIPE_START + ";";
+    }
+
+    function linkStartMotion(arrow, transform, effects, wipe) {
+        ensureSlider(effects, START_OFFSET, 0);
+        var progress = wipe ? WIPE_START + " / 100" : "0";
+        var expressions = headExpressions(arrow.reference, progress, START_OFFSET);
+        transform.property(HEAD_POSITION).expression = expressions.position;
+        transform.property(HEAD_ROTATION).expression = expressions.rotation;
+        var opacity = effects.property("Tail - Opacity") ?
+            'clamp(effect("Tail - Opacity")(1), 0, 100)' : "value";
+        transform.property(HEAD_OPACITY).expression = (wipe ? WIPE_COMPLETE + " ? 0 : " : "") + opacity + ";";
     }
 
     function removeEndpoint(atStart) {
@@ -1075,7 +1204,7 @@
         var layers = comp instanceof CompItem ? comp.selectedLayers : [];
         var removed = 0;
         var failures = [];
-        app.beginUndoGroup(atStart ? "Remove Start" : "Remove End");
+        app.beginUndoGroup(atStart ? "Remove Tail" : "Remove Head");
         try {
             for (var i = 0; i < layers.length; i++) {
                 var layer = layers[i];
@@ -1217,7 +1346,7 @@
         var attachment = grouped ? existing.property(GROUP_TRANSFORM).property(HEAD_POSITION).valueAtTime(time, false) :
             arrow.head.property("ADBE Vector Anchor").valueAtTime(time, false);
         var scale = 100;
-        if (!layer.property("ADBE Effect Parade").property("End Symbol - Size")) {
+        if (!layer.property("ADBE Effect Parade").property("Head - Size")) {
             var stroke = arrow.shaft.property(STROKE);
             var width = stroke ? stroke.property(STROKE_WIDTH).valueAtTime(time, false) : DEFAULT_STROKE_WIDTH;
             scale = width * BASE_HEAD_SCALE;
@@ -1273,7 +1402,7 @@
         return trim;
     }
 
-    function restoreProgressLinks(arrow, trim, effects, headProgress) {
+    function restoreProgressLinks(arrow, trim, effects, headProgress, wipe) {
         trim = ensureTrim(arrow, trim);
         var end = trim.property(TRIM_END);
         var position = arrow.head.property(HEAD_POSITION);
@@ -1281,13 +1410,26 @@
         removeKeys(end);
         removeKeys(position);
         removeKeys(rotation);
-        ensureOffsetControl(effects, END_OFFSET);
+        ensureSlider(effects, END_OFFSET, 0);
         var expressions = headExpressions(arrow.reference, headProgress + " / 100", END_OFFSET);
         end.expression = PROGRESS + ";";
+        var trimStart = trim.property(TRIM_START);
+        if (wipe || trimStart.expression === WIPE_START + ";") {
+            trimStart.expression = "";
+            removeKeys(trimStart);
+            trimStart.setValue(0);
+            if (wipe) {
+                trimStart.expression = WIPE_START + ";";
+            }
+        }
         position.expression = expressions.position;
         rotation.expression = expressions.rotation;
-        arrow.head.property(HEAD_OPACITY).expression = effects.property("End Symbol - Opacity") ?
-            HEAD_OPACITY_EXPRESSION : LEGACY_HEAD_OPACITY;
+        var opacity = effects.property("Head - Opacity") ? HEAD_OPACITY_EXPRESSION : LEGACY_HEAD_OPACITY;
+        arrow.head.property(HEAD_OPACITY).expression = (wipe ? WIPE_COMPLETE + " ? 0 : " : "") + opacity;
+        var symbol = arrow.contents.property(START_SYMBOL);
+        if (symbol) {
+            linkStartMotion(arrow, symbol.property(GROUP_TRANSFORM), effects, wipe);
+        }
         return trim;
     }
 
@@ -1307,7 +1449,7 @@
         }
     }
 
-    function animateArrow(action, name) {
+    function animateArrow(action, name, delayFrames, remaining) {
         var comp = app.project.activeItem;
         var selection = comp instanceof CompItem ? comp.selectedLayers : [];
         var arrows = [];
@@ -1334,7 +1476,7 @@
                 var entry = arrows[i];
                 try {
                     migrateControls(entry.layer);
-                    applyArrowAnimation(entry.layer, entry.arrow, action);
+                    applyArrowAnimation(entry.layer, entry.arrow, action, (delayFrames || 0) * comp.frameDuration, remaining);
                     orderControls(entry.layer);
                 } catch (error) {
                     failures.push(entry.layer.name + ": " + error.toString());
@@ -1348,7 +1490,7 @@
         }
     }
 
-    function applyArrowAnimation(layer, arrow, action) {
+    function applyArrowAnimation(layer, arrow, action, delay, remaining) {
         var trim = arrow.shaft.property(TRIM);
         var effects = layer.property("ADBE Effect Parade");
         var progress = effects.property("Progress").property(1);
@@ -1381,10 +1523,29 @@
             }
         }
         var headDriver = action === "head" ? 'clamp(effect("' + HEAD_PROGRESS_CONTROL + '")(1), 0, 100)' : PROGRESS;
-        trim = restoreProgressLinks(arrow, trim, effects, headDriver);
+        var wipe = action === "tail" || action === "both";
+        if (wipe) {
+            ensureSlider(effects, SHAFT_REMAINING_CONTROL, 0);
+            var remainingSlider = effects.property(SHAFT_REMAINING_CONTROL).property(1);
+            remainingSlider.expression = "";
+            removeKeys(remainingSlider);
+            remainingSlider.setValue(remaining);
+            ensureSlider(effects, TAIL_PROGRESS_CONTROL, 0);
+            var tailStart = start + delay;
+            writeLinearKeys(effects.property(TAIL_PROGRESS_CONTROL).property(1), [tailStart, tailStart + 1], [0, 100]);
+        } else {
+            var tail = effects.property(TAIL_PROGRESS_CONTROL);
+            if (tail) {
+                var tailSlider = tail.property(1);
+                tailSlider.expression = "";
+                removeKeys(tailSlider);
+                tailSlider.setValue(0);
+            }
+        }
+        trim = restoreProgressLinks(arrow, trim, effects, headDriver, wipe);
 
-        if (action === "progress") {
-            writeLinearKeys(progress, [start, start + 1], [0, 100]);
+        if (action === "progress" || action === "both") {
+            writeLinearKeys(effects.property("Progress").property(1), [start, start + 1], [0, 100]);
         } else if (action === "shaft") {
             animateShaft(trim, start);
         }
@@ -1410,7 +1571,7 @@
         progress.name = "Progress";
         progress.property(1).setValue(100);
         var size = rig.property("ADBE Effect Parade").addProperty("ADBE Slider Control");
-        size.name = "End Symbol - Size";
+        size.name = "Head - Size";
         size.property(1).setValue(100);
 
         addRigContents(rig.property("ADBE Root Vectors Group"), path, shape, time, style, stroke,
@@ -1541,7 +1702,7 @@
                         var priorExpression = endPosition.expression;
                         var priorPosition = "path.pointOnPath(progress);";
                         if (priorExpression.slice(-priorPosition.length) === priorPosition) {
-                            ensureOffsetControl(replacement.layer.property("ADBE Effect Parade"), END_OFFSET);
+                            ensureSlider(replacement.layer.property("ADBE Effect Parade"), END_OFFSET, 0);
                             endPosition.expression = priorExpression.slice(0, -priorPosition.length) +
                                 offsetPositionExpression(END_OFFSET);
                         }
@@ -1773,7 +1934,7 @@
     var endpointControls = endpointRow.add("group");
     endpointControls.preferredSize.width = 3 * iconWidth + 2 * gridSpacing + 2 * gridMargin;
     endpointControls.add("statictext", undefined, "Apply to");
-    var endpoint = endpointControls.add("dropdownlist", undefined, ["Start", "End"]);
+    var endpoint = endpointControls.add("dropdownlist", undefined, ["Tail", "Head"]);
     endpoint.selection = 1;
 
     function addFlipButton(row, horizontal) {
@@ -1867,8 +2028,8 @@
     styleGroups.orientation = "row";
     styleGroups.alignChildren = ["left", "top"];
     styleGroups.spacing = columnGap;
-    addStyleGrid(styleGroups, "End Designs", HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]));
-    addStyleGrid(styleGroups, "Start Designs", START_STYLES);
+    addStyleGrid(styleGroups, "Head Designs", HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]));
+    addStyleGrid(styleGroups, "Tail Designs", START_STYLES);
     var build = buildTab.add("button", undefined, "Build Arrow");
     build.helpTip = "Select shape layers or open Bézier paths to build one arrow per path. Select Arrow Builder layers to replace their heads.";
     build.onClick = function () {
@@ -1876,8 +2037,8 @@
     };
     var removeRow = buildTab.add("group");
     removeRow.alignChildren = ["fill", "center"];
-    var removeStart = removeRow.add("button", undefined, "Remove Start");
-    var removeEnd = removeRow.add("button", undefined, "Remove End");
+    var removeStart = removeRow.add("button", undefined, "Remove Tail");
+    var removeEnd = removeRow.add("button", undefined, "Remove Head");
     removeStart.preferredSize = removeEnd.preferredSize = [112, 26];
     removeStart.onClick = function () {
         removeEndpoint(true);
@@ -1886,14 +2047,45 @@
         removeEndpoint(false);
     };
 
+    function addAnimationField(label, initial) {
+        var row = animationTab.add("group");
+        row.add("statictext", undefined, label);
+        var field = row.add("edittext", undefined, initial);
+        field.characters = 5;
+        return field;
+    }
+
+    var delayField = addAnimationField("Both delay (frames)", "15");
+    delayField.helpTip = "Delay measured from the start of the head animation.";
+    var remainingField = addAnimationField("Shaft remaining (%)", "0");
+    remainingField.helpTip = "Amount left at the head after a tail wipe. Zero hides the shaft and both symbols.";
+
     function addAnimationButton(label, action) {
         var button = animationTab.add("button", undefined, label);
         button.onClick = function () {
-            animateArrow(action, label);
+            var delay = 0;
+            var remaining = 0;
+            if (action === "both") {
+                delay = Number(delayField.text);
+                if (!/^[0-9]+$/.test(delayField.text) || !isFinite(delay)) {
+                    alert("Enter a nonnegative whole number of delay frames.");
+                    return;
+                }
+            }
+            if (action === "tail" || action === "both") {
+                remaining = Number(remainingField.text);
+                if (!remainingField.text.replace(/\s/g, "") || !isFinite(remaining) || remaining < 0 || remaining > 100) {
+                    alert("Enter a shaft remaining percentage between 0 and 100.");
+                    return;
+                }
+            }
+            animateArrow(action, label, delay, remaining);
         };
     }
 
-    addAnimationButton("Animate Progress", "progress");
+    addAnimationButton("Animate Head", "progress");
+    addAnimationButton("Animate Tail", "tail");
+    addAnimationButton("Animate Both", "both");
     addAnimationButton("Animate Shaft Only", "shaft");
     addAnimationButton("Animate Arrowhead Only", "head");
     addAnimationButton("Remove All Animation", "reset");

@@ -2,6 +2,14 @@
 
 Arrow Builder was created on November 29, 2026. This history follows the `Modification number` in `Arrow Builder.jsx` within version 1.0. Entries group related revisions and record user-visible features, workflow changes, and interface updates.
 
+## December 15, 2026 · Modifications 58–61 · Head and tail animation and new designs
+
+- Renamed **Animate Progress** to **Animate Head**. Added **Animate Tail** to wipe the shaft away and **Animate Both** to combine draw-on and wipe with a frame delay measured from the start of the head animation.
+- Added **Shaft remaining (%)** for tail wipes. Positive values retain the final portion of the shaft with both symbols attached. Zero wipes the arrow away completely.
+- Renamed the endpoint selector, design groups, removal buttons, and Effect Controls to use **Head** and **Tail**.
+- Moved Circle, Diamond, End Bar, Hexagon, and Square to **Tail Designs**.
+- Added Chisel, Classic, Concorde, Leaf, Petal, and Spaceship to **Head Designs**, and Cascade and Stagger to **Tail Designs**. The script now has 39 built-in styles.
+
 ## December 13, 2026 · Modifications 51–57 · Symbol groups and endpoint controls
 
 - Split the artwork picker into side-by-side **End Designs** and **Start Designs** grids with three columns each. **Apply to** still determines the endpoint.
