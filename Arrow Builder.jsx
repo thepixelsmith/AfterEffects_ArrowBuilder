@@ -1,7 +1,7 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 61
+// Modification number: 62
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
@@ -70,10 +70,15 @@
     var SHAFT_REMAINING = 'clamp(effect("' + SHAFT_REMAINING_CONTROL + '")(1), 0, 100)';
     var WIPE_START = 'Math.min(' + PROGRESS + ', ' + TAIL_PROGRESS + ' * (1 - ' + SHAFT_REMAINING + ' / 100))';
     var WIPE_COMPLETE = '(' + TAIL_PROGRESS + ' >= 100 && ' + SHAFT_REMAINING + ' === 0)';
+    var SHAFT_LENGTH_CONTROL = "Shaft - Length";
+    var SHAFT_LENGTH = 'clamp(effect("' + SHAFT_LENGTH_CONTROL + '")(1), 0.01, 100)';
+    var TRAVEL_START = '(' + PROGRESS + ' * (100 - ' + SHAFT_LENGTH + ') / 100)';
+    var TRAVEL_END = '(' + TRAVEL_START + ' + ' + SHAFT_LENGTH + ')';
     var CONTROL_NAMES = [
         ["Opacity - Shaft", "Shaft - Opacity"],
         ["Stroke - Cap", "Shaft - Cap"],
         ["Stroke - Join", "Shaft - Join"],
+        [null, SHAFT_LENGTH_CONTROL],
         [null, SHAFT_REMAINING_CONTROL],
         ["Start Symbol Size", "Tail - Size", "Start Symbol - Size"],
         ["Opacity - Start Symbol", "Tail - Opacity", "Start Symbol - Opacity"],
@@ -1131,7 +1136,7 @@
         if (existing && customSource) {
             var existingTransform = existing.property(GROUP_TRANSFORM);
             linkStartOpacity(layer, existingTransform);
-            linkStartMotion(arrow, existingTransform, layer.property("ADBE Effect Parade"), isWiping(arrow));
+            linkStartMotion(arrow, existingTransform, layer.property("ADBE Effect Parade"), isWiping(arrow), isTraveling(arrow));
             installCustomHead(layer, arrow, customSource, true);
             return;
         }
@@ -1141,6 +1146,7 @@
         var width = stroke ? arrow.reference + '.content("Shaft").content(' + stroke.propertyIndex +
             ')("' + STROKE_WIDTH + '")' : String(DEFAULT_STROKE_WIDTH);
         var wipe = isWiping(arrow);
+        var travel = isTraveling(arrow);
         var oldIndex = existing ? existing.propertyIndex : 0;
         var symbol = arrow.contents.addProperty(GROUP);
         var index = symbol.propertyIndex;
@@ -1159,7 +1165,7 @@
             transform.property("ADBE Vector Scale").expression =
                 'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Tail - Size")(1)) / 100;\n[size, size];';
             linkStartOpacity(layer, transform);
-            linkStartMotion(arrow, transform, effects, wipe);
+            linkStartMotion(arrow, transform, effects, wipe, travel);
             if (customSource) {
                 installCustomHead(layer, findArrow(layer), customSource, true);
             }
@@ -1188,9 +1194,14 @@
         return trim && trim.property(TRIM_START).expression === WIPE_START + ";";
     }
 
-    function linkStartMotion(arrow, transform, effects, wipe) {
+    function isTraveling(arrow) {
+        var trim = arrow.shaft.property(TRIM);
+        return trim && trim.property(TRIM_START).expression === TRAVEL_START + ";";
+    }
+
+    function linkStartMotion(arrow, transform, effects, wipe, travel) {
         ensureSlider(effects, START_OFFSET, 0);
-        var progress = wipe ? WIPE_START + " / 100" : "0";
+        var progress = wipe ? WIPE_START + " / 100" : (travel ? TRAVEL_START + " / 100" : "0");
         var expressions = headExpressions(arrow.reference, progress, START_OFFSET);
         transform.property(HEAD_POSITION).expression = expressions.position;
         transform.property(HEAD_ROTATION).expression = expressions.rotation;
@@ -1402,7 +1413,7 @@
         return trim;
     }
 
-    function restoreProgressLinks(arrow, trim, effects, headProgress, wipe) {
+    function restoreProgressLinks(arrow, trim, effects, headProgress, wipe, travel) {
         trim = ensureTrim(arrow, trim);
         var end = trim.property(TRIM_END);
         var position = arrow.head.property(HEAD_POSITION);
@@ -1412,23 +1423,26 @@
         removeKeys(rotation);
         ensureSlider(effects, END_OFFSET, 0);
         var expressions = headExpressions(arrow.reference, headProgress + " / 100", END_OFFSET);
-        end.expression = PROGRESS + ";";
+        end.expression = (travel ? TRAVEL_END : PROGRESS) + ";";
         var trimStart = trim.property(TRIM_START);
-        if (wipe || trimStart.expression === WIPE_START + ";") {
+        if (wipe || travel || trimStart.expression === WIPE_START + ";" ||
+            trimStart.expression === TRAVEL_START + ";") {
             trimStart.expression = "";
             removeKeys(trimStart);
             trimStart.setValue(0);
-            if (wipe) {
-                trimStart.expression = WIPE_START + ";";
+            if (wipe || travel) {
+                trimStart.expression = (travel ? TRAVEL_START : WIPE_START) + ";";
             }
         }
         position.expression = expressions.position;
         rotation.expression = expressions.rotation;
-        var opacity = effects.property("Head - Opacity") ? HEAD_OPACITY_EXPRESSION : LEGACY_HEAD_OPACITY;
+        var hasOpacity = effects.property("Head - Opacity");
+        var opacity = travel ? (hasOpacity ? HEAD_OPACITY_CONTROL : "value;") :
+            (hasOpacity ? HEAD_OPACITY_EXPRESSION : LEGACY_HEAD_OPACITY);
         arrow.head.property(HEAD_OPACITY).expression = (wipe ? WIPE_COMPLETE + " ? 0 : " : "") + opacity;
         var symbol = arrow.contents.property(START_SYMBOL);
         if (symbol) {
-            linkStartMotion(arrow, symbol.property(GROUP_TRANSFORM), effects, wipe);
+            linkStartMotion(arrow, symbol.property(GROUP_TRANSFORM), effects, wipe, travel);
         }
         return trim;
     }
@@ -1495,6 +1509,7 @@
         var effects = layer.property("ADBE Effect Parade");
         var progress = effects.property("Progress").property(1);
         var start = layer.inPoint;
+        var travel = action === "travel" || action === "segment" || (action === "reset" && isTraveling(arrow));
         if (action === "reset") {
             removeGroupKeys(layer, start);
             // Layer transforms and shape contents are named groups.
@@ -1505,7 +1520,7 @@
 
         progress.expression = "";
         removeKeys(progress);
-        progress.setValue(100);
+        progress.setValue(travel ? 0 : 100);
         var headProgress = effects.property(HEAD_PROGRESS_CONTROL);
         if (action === "head" && !headProgress) {
             headProgress = effects.addProperty("ADBE Slider Control");
@@ -1542,12 +1557,60 @@
                 tailSlider.setValue(0);
             }
         }
-        trim = restoreProgressLinks(arrow, trim, effects, headDriver, wipe);
+        if (travel) {
+            ensureSlider(effects, SHAFT_LENGTH_CONTROL, 100);
+            headDriver = TRAVEL_END;
+        }
+        trim = restoreProgressLinks(arrow, trim, effects, headDriver, wipe, travel);
 
-        if (action === "progress" || action === "both") {
+        if (action === "progress" || action === "both" || action === "travel") {
             writeLinearKeys(effects.property("Progress").property(1), [start, start + 1], [0, 100]);
         } else if (action === "shaft") {
             animateShaft(trim, start);
+        }
+    }
+
+    function setSegmentLength(layer, arrow, length) {
+        var effects = layer.property("ADBE Effect Parade");
+        ensureSlider(effects, SHAFT_LENGTH_CONTROL, 100);
+        var slider = effects.property(SHAFT_LENGTH_CONTROL).property(1);
+        slider.expression = "";
+        removeKeys(slider);
+        slider.setValue(length);
+        if (!isTraveling(arrow)) {
+            applyArrowAnimation(layer, arrow, "segment");
+        }
+    }
+
+    function applySelectedLength(length) {
+        var comp = app.project.activeItem;
+        var layers = comp instanceof CompItem ? comp.selectedLayers : [];
+        var applied = false;
+        var failures = [];
+        app.beginUndoGroup("Set Arrow Length");
+        try {
+            for (var i = 0; i < layers.length; i++) {
+                var layer = layers[i];
+                var arrow = !layer.locked && findArrow(layer);
+                if (!arrow) {
+                    continue;
+                }
+                try {
+                    migrateControls(layer);
+                    setSegmentLength(layer, arrow, length);
+                    orderControls(layer);
+                    applied = true;
+                } catch (error) {
+                    failures.push(layer.name + ": " + error.toString());
+                }
+            }
+        } finally {
+            app.endUndoGroup();
+        }
+        if (failures.length) {
+            alert("Could not set length on these layers:\n" + failures.join("\n"));
+        } else if (!applied) {
+            alert("Select an unlocked Arrow Builder layer to set its length.");
         }
     }
 
@@ -1578,7 +1641,7 @@
             rig.property("ADBE Effect Parade"));
     }
 
-    function buildArrow(style, atStart) {
+    function buildArrow(style, atStart, length) {
         var comp = app.project.activeItem;
         if (!(comp instanceof CompItem)) {
             alert("Select shape layers or open Bézier paths in the active composition.");
@@ -1657,7 +1720,11 @@
                         }
                         installedCustomHead = installedCustomHead || !!customSource;
                     }
-                    orderControls(batch.rigs[batch.rigs.length - 1]);
+                    var builtRig = batch.rigs[batch.rigs.length - 1];
+                    if (length < 100) {
+                        setSegmentLength(builtRig, findArrow(builtRig), length);
+                    }
+                    orderControls(builtRig);
                 }
             }
 
@@ -2030,10 +2097,35 @@
     styleGroups.spacing = columnGap;
     addStyleGrid(styleGroups, "Head Designs", HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]));
     addStyleGrid(styleGroups, "Tail Designs", START_STYLES);
+    var lengthRow = buildTab.add("group");
+    lengthRow.add("statictext", undefined, "Length (%)");
+    var lengthField = lengthRow.add("edittext", undefined, "100");
+    lengthField.characters = 5;
+    var applyLength = lengthRow.add("button", undefined, "Apply Length");
+    applyLength.helpTip = "Set the length of selected arrows. Use Animate Travel to move the segment.";
+
+    function readLength() {
+        var length = Number(lengthField.text);
+        if (!isFinite(length) || length < 0.01 || length > 100) {
+            alert("Enter a length between 0.01 and 100 percent.");
+            return null;
+        }
+        return length;
+    }
+
+    applyLength.onClick = function () {
+        var length = readLength();
+        if (length !== null) {
+            applySelectedLength(length);
+        }
+    };
     var build = buildTab.add("button", undefined, "Build Arrow");
     build.helpTip = "Select shape layers or open Bézier paths to build one arrow per path. Select Arrow Builder layers to replace their heads.";
     build.onClick = function () {
-        buildArrow(selectedStyle, endpoint.selection.index === 0);
+        var length = readLength();
+        if (length !== null) {
+            buildArrow(selectedStyle, endpoint.selection.index === 0, length);
+        }
     };
     var removeRow = buildTab.add("group");
     removeRow.alignChildren = ["fill", "center"];
@@ -2086,6 +2178,7 @@
     addAnimationButton("Animate Head", "progress");
     addAnimationButton("Animate Tail", "tail");
     addAnimationButton("Animate Both", "both");
+    addAnimationButton("Animate Travel", "travel");
     addAnimationButton("Animate Shaft Only", "shaft");
     addAnimationButton("Animate Arrowhead Only", "head");
     addAnimationButton("Remove All Animation", "reset");

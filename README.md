@@ -13,6 +13,7 @@ Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into ed
 - Apply, replace, flip, or remove head and tail artwork independently across multiple arrow layers.
 - Use the **Build & Edit** tab for artwork and the **Animate** tab for animation presets.
 - Draw on the shaft with the head, wipe it away with the tail, or combine both with a frame delay and an adjustable shaft remainder.
+- Move a fixed-length arrow segment along the full path with its head and tail attached.
 - Adjust size, opacity, offsets, and stroke cap and join in Effect Controls.
 
 ## Install
@@ -49,6 +50,14 @@ Each group is alphabetized, and Triangle is selected by default. **Apply to** le
 2. Select the shaft paths or the Arrow Builder layers to update. Choose **Tail** or **Head**, select **Custom Arrowhead…**, click **Build Arrow**, and pick the artwork layer.
 3. Arrow Builder duplicates the artwork for each arrow and turns off the original layer’s visibility. Adjust **Head - Size** for the head or **Tail - Size** for the tail. Both default to 100%, and the companion layer’s **Fill** follows the shaft stroke color.
 
+## Move a fixed-length arrow along a path
+
+1. In **Build & Edit**, set **Length (%)** before building a new arrow. To resize existing arrows, select their Arrow Builder layers and click **Apply Length**. The field defaults to 100%.
+2. Choose artwork for each endpoint with **Apply to → Head / Tail**.
+3. In **Animate**, click **Animate Travel**. This creates editable **Progress** keyframes one second apart, starting at each layer’s In Point.
+
+A 25% arrow starts across 0–25% of the path and ends across 75–100%. The shaft stays the same length while both symbols follow the path. Adjust **Shaft - Length** in Effect Controls to resize a travel segment.
+
 ## Animate arrows
 
 Open the **Animate** tab and select one or more unlocked Arrow Builder layers. Each motion runs for one second. The head and tail-only presets start at each layer’s In Point. Choosing another preset replaces the previous preset’s keyframes.
@@ -58,9 +67,10 @@ Open the **Animate** tab and select one or more unlocked Arrow Builder layers. E
 | **Animate Head** | Keys Progress to draw the shaft and move the head together. |
 | **Animate Tail** | Starts with a fully drawn shaft and wipes it away behind the moving tail. |
 | **Animate Both** | Draws on with the head and starts the tail wipe after the frame delay. |
+| **Animate Travel** | Moves the shaft, head, and tail together at a fixed length. |
 | **Animate Shaft Only** | Keys Trim Paths End to draw the shaft while the head stays at the endpoint. |
 | **Animate Arrowhead Only** | Uses two **Head - Progress** keys to move and turn the head along the fully drawn shaft. |
-| **Remove All Animation** | Clears keyframes on the selected arrow layers and restores each arrow to its fully drawn state. |
+| **Remove All Animation** | Clears keyframes on the selected arrow layers and restores each arrow to its resting state. A travel segment returns to the beginning of the path. |
 
 Set **Both delay (frames)** to delay the tail from the start of the head animation. The default is 15 frames. **Shaft remaining (%)** applies to **Animate Tail** and **Animate Both** and can also be adjusted afterward as **Shaft - Remaining** in Effect Controls. At 25%, the tail stops at 75% and leaves the last quarter of the shaft with both symbols attached. At the default 0%, the shaft and both symbols disappear when the wipe finishes.
 

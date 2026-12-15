@@ -2,6 +2,12 @@
 
 Arrow Builder was created on November 29, 2026. This history follows the `Modification number` in `Arrow Builder.jsx` within version 1.0. Entries group related revisions and record user-visible features, workflow changes, and interface updates.
 
+## December 15, 2026 · Modification 62 · Fixed-length arrow travel
+
+- Added **Length (%)** to **Build & Edit** for new arrows and **Apply Length** for existing arrows.
+- Added **Animate Travel** to move the head, shaft, and tail together along the path over one second from the layer’s In Point. The visible segment retains its length throughout the move.
+- Added **Shaft - Length** in Effect Controls and made **Remove All Animation** return travel segments to the beginning of the path.
+
 ## December 15, 2026 · Modifications 58–61 · Head and tail animation and new designs
 
 - Renamed **Animate Progress** to **Animate Head**. Added **Animate Tail** to wipe the shaft away and **Animate Both** to combine draw-on and wipe with a frame delay measured from the start of the head animation.
