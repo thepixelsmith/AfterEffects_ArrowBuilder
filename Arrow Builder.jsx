@@ -1,7 +1,7 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 62
+// Modification number: 65
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
@@ -793,6 +793,19 @@
         transform.property("ADBE Vector Scale").setValue([scale, scale]);
     }
 
+    function taperScaleResult(strokeReference, end) {
+        return [
+            "var endpointFactor = 1;",
+            "try {",
+            '    var taper = ' + strokeReference + '("ADBE Vector Stroke Taper");',
+            '    if (taper("ADBE Vector Taper ' + end + ' Length") > 0) {',
+            '        endpointFactor = clamp(taper("ADBE Vector Taper ' + end + ' Width"), 0, 100) / 100;',
+            "    }",
+            "} catch (error) {}",
+            "[size * endpointFactor, size * endpointFactor];"
+        ].join("\n");
+    }
+
     function addRigContents(contents, sourcePath, shape, time, style, stroke, effects) {
         // Apply the source's nested geometry transforms to both parts of the rig.
         var ancestors = [];
@@ -841,10 +854,11 @@
         }
 
         var transform = head.property(GROUP_TRANSFORM);
+        var strokeReference = rigReference + '.content("Shaft").content("Shaft Stroke")';
         transform.property("ADBE Vector Scale").expression = [
-            'var width = ' + rigReference + '.content("Shaft").content("Shaft Stroke")("' + STROKE_WIDTH + '");',
+            'var width = ' + strokeReference + '("' + STROKE_WIDTH + '");',
             'var size = width * ' + BASE_HEAD_SCALE + ' * (Math.max(0, effect("Head - Size")(1)) / 100);',
-            '[size, size];'
+            taperScaleResult(strokeReference, "End")
         ].join("\n");
         ensureSlider(effects, END_OFFSET, 0);
         var expressions = headExpressions(rigReference, PROGRESS + " / 100", END_OFFSET);
@@ -1143,8 +1157,8 @@
 
         var stroke = arrow.shaft.property("Shaft Stroke") || arrow.shaft.property(STROKE);
         var color = stroke ? stroke.property(STROKE_COLOR).valueAtTime(time, false) : [1, 1, 1];
-        var width = stroke ? arrow.reference + '.content("Shaft").content(' + stroke.propertyIndex +
-            ')("' + STROKE_WIDTH + '")' : String(DEFAULT_STROKE_WIDTH);
+        var strokeReference = stroke && arrow.reference + '.content("Shaft").content(' + stroke.propertyIndex + ')';
+        var width = strokeReference ? strokeReference + '("' + STROKE_WIDTH + '")' : String(DEFAULT_STROKE_WIDTH);
         var wipe = isWiping(arrow);
         var travel = isTraveling(arrow);
         var oldIndex = existing ? existing.propertyIndex : 0;
@@ -1163,7 +1177,8 @@
                 size.property(1).setValue(100);
             }
             transform.property("ADBE Vector Scale").expression =
-                'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Tail - Size")(1)) / 100;\n[size, size];';
+                'var size = ' + width + ' * ' + BASE_HEAD_SCALE + ' * Math.max(0, effect("Tail - Size")(1)) / 100;\n' +
+                (strokeReference ? taperScaleResult(strokeReference, "Start") : "[size, size];");
             linkStartOpacity(layer, transform);
             linkStartMotion(arrow, transform, effects, wipe, travel);
             if (customSource) {
@@ -1979,6 +1994,123 @@
         }
     }
 
+    function selectedEditArrows() {
+        var comp = app.project.activeItem;
+        var layers = comp instanceof CompItem ? comp.selectedLayers : [];
+        var arrows = [];
+        for (var i = 0; i < layers.length; i++) {
+            var layer = layers[i];
+            var arrow = !layer.locked && layer.matchName === "ADBE Vector Layer" && findArrow(layer);
+            if (arrow) {
+                arrows.push({layer: layer, arrow: arrow, time: comp.time});
+            }
+        }
+        return arrows;
+    }
+
+    function editSelectedArrows(label, edit) {
+        var arrows = selectedEditArrows();
+        var failures = [];
+        if (!arrows.length) {
+            editStatus.text = "Select an unlocked Arrow Builder layer.";
+            return;
+        }
+        app.beginUndoGroup("Edit " + label);
+        try {
+            for (var i = 0; i < arrows.length; i++) {
+                var entry = arrows[i];
+                try {
+                    migrateControls(entry.layer);
+                    edit(entry);
+                } catch (error) {
+                    failures.push(entry.layer.name + ": " + error.toString());
+                }
+            }
+        } finally {
+            app.endUndoGroup();
+        }
+        editStatus.text = failures.length ? failures[0] : "";
+        editStatus.helpTip = failures.join("\n");
+    }
+
+    function editShaftStroke(entry) {
+        return entry.arrow.shaft.property("Shaft Stroke") || entry.arrow.shaft.property(STROKE);
+    }
+
+    function writeEditValue(property, value, time) {
+        if (!property) {
+            throw new Error("This control is unavailable on the selected arrow.");
+        }
+        if (property.canSetExpression && property.expressionEnabled) {
+            throw new Error("This property is controlled by an expression.");
+        }
+        if (property.numKeys) {
+            property.setValueAtTime(time, value);
+        } else {
+            property.setValue(value);
+        }
+    }
+
+    function editEffect(entry, name) {
+        var effects = entry.layer.property("ADBE Effect Parade");
+        var control = effects.property(name);
+        if (!control) {
+            for (var i = 0; i < CONTROL_NAMES.length; i++) {
+                var aliases = CONTROL_NAMES[i];
+                if (aliases[1] === name) {
+                    control = (aliases[2] && effects.property(aliases[2])) ||
+                        (aliases[0] && effects.property(aliases[0]));
+                    break;
+                }
+            }
+        }
+        return control && control.property(1);
+    }
+
+    function shaftEditProperty(matchName, controlName) {
+        return function (entry) {
+            return (controlName && editEffect(entry, controlName)) || editShaftStroke(entry).property(matchName);
+        };
+    }
+
+    function updateExistingTaperScale(entry, stroke) {
+        var reference = entry.arrow.reference + '.content("Shaft").content(' + stroke.propertyIndex + ')';
+        var tail = entry.arrow.contents.property(START_SYMBOL);
+        var transforms = [entry.arrow.head, tail && tail.property(GROUP_TRANSFORM)];
+        var ends = ["End", "Start"];
+        var sizeControls = ["Head - Size", "Tail - Size"];
+        var result = "[size, size];";
+        for (var i = 0; i < transforms.length; i++) {
+            var scale = transforms[i] && transforms[i].property("ADBE Vector Scale");
+            if (scale && scale.expressionEnabled && scale.expression.slice(-result.length) === result &&
+                scale.expression.indexOf('effect("' + sizeControls[i] + '")') !== -1) {
+                scale.expression = scale.expression.slice(0, -result.length) + taperScaleResult(reference, ends[i]);
+            }
+        }
+    }
+
+    function taperEditProperty(matchName) {
+        return function (entry, writing) {
+            var stroke = editShaftStroke(entry);
+            var taper = stroke.property("ADBE Vector Stroke Taper");
+            if (!taper) {
+                return null;
+            }
+            var units = taper.property("ADBE Vector Taper Length Units");
+            // Percentage is the first Length Units option.
+            if (units.valueAtTime(entry.time, false) !== 1) {
+                if (!writing) {
+                    return null;
+                }
+                writeEditValue(units, 1, entry.time);
+            }
+            if (writing) {
+                updateExistingTaperScale(entry, stroke);
+            }
+            return taper.property(matchName);
+        };
+    }
+
     var panel = host instanceof Panel ? host : new Window(
         "palette", "Arrow Builder", undefined, {resizeable: true}
     );
@@ -1986,10 +2118,11 @@
     panel.alignChildren = ["fill", "top"];
     var tabs = panel.add("tabbedpanel");
     tabs.alignment = ["fill", "fill"];
-    var buildTab = tabs.add("tab", undefined, "Build & Edit");
+    var buildTab = tabs.add("tab", undefined, "Build");
+    var editTab = tabs.add("tab", undefined, "Edit");
     var animationTab = tabs.add("tab", undefined, "Animate");
-    buildTab.orientation = animationTab.orientation = "column";
-    buildTab.alignChildren = animationTab.alignChildren = ["fill", "top"];
+    buildTab.orientation = editTab.orientation = animationTab.orientation = "column";
+    buildTab.alignChildren = editTab.alignChildren = animationTab.alignChildren = ["fill", "top"];
     tabs.selection = buildTab;
 
     var iconWidth = 42;
@@ -2004,7 +2137,7 @@
     var endpoint = endpointControls.add("dropdownlist", undefined, ["Tail", "Head"]);
     endpoint.selection = 1;
 
-    function addFlipButton(row, horizontal) {
+    function addFlipButton(row, horizontal, fixedTail) {
         var button = row.add("button", undefined, "");
         button.preferredSize = [32, 26];
         button.helpTip = horizontal ? "Flip symbol horizontally" : "Flip symbol vertically";
@@ -2034,7 +2167,7 @@
             g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR, ink));
         };
         button.onClick = function () {
-            flipEndpoint(endpoint.selection.index === 0, horizontal);
+            flipEndpoint(typeof fixedTail === "boolean" ? fixedTail : endpoint.selection.index === 0, horizontal);
         };
     }
 
@@ -2097,15 +2230,55 @@
     styleGroups.spacing = columnGap;
     addStyleGrid(styleGroups, "Head Designs", HEAD_STYLES.concat([CUSTOM_HEAD_STYLE]));
     addStyleGrid(styleGroups, "Tail Designs", START_STYLES);
-    var lengthRow = buildTab.add("group");
-    lengthRow.add("statictext", undefined, "Length (%)");
-    var lengthField = lengthRow.add("edittext", undefined, "100");
-    lengthField.characters = 5;
-    var applyLength = lengthRow.add("button", undefined, "Apply Length");
-    applyLength.helpTip = "Set the length of selected arrows. Use Animate Travel to move the segment.";
+    function addNumberField(row, label, initial, min, max, readCurrent, wholeNumber) {
+        var input = row.add("group");
+        input.spacing = 2;
+        var field = input.add("edittext", undefined, initial);
+        field.characters = 5;
+        var buttons = input.add("group");
+        buttons.orientation = "column";
+        buttons.spacing = 0;
 
-    function readLength() {
-        var length = Number(lengthField.text);
+        function addStepButton(direction) {
+            var button = buttons.add("button", undefined, "");
+            button.preferredSize = button.minimumSize = button.maximumSize = [17, 13];
+            button.helpTip = (direction > 0 ? "Increase " : "Decrease ") + label + ". Shift-click steps by 10.";
+            button.onDraw = function () {
+                var g = button.graphics;
+                var x = button.size.width / 2;
+                var y = button.size.height / 2;
+                g.drawOSControl();
+                g.newPath();
+                g.moveTo(x, y - direction * 3);
+                g.lineTo(x - 4, y + direction * 2);
+                g.lineTo(x + 4, y + direction * 2);
+                g.closePath();
+                g.fillPath(g.newBrush(g.BrushType.SOLID_COLOR, [0.94, 0.94, 0.94, 1]));
+            };
+            button.onClick = function () {
+                var current = field.text.replace(/\s/g, "") ? Number(field.text) : NaN;
+                if (!isFinite(current)) {
+                    current = readCurrent ? readCurrent() : Number(initial);
+                }
+                if (!isFinite(current)) {
+                    current = 0;
+                }
+                var step = ScriptUI.environment.keyboardState.shiftKey ? 10 : 1;
+                var next = (wholeNumber ? Math.round(current) : current) + direction * step;
+                field.text = formatEditNumber(Math.max(min, Math.min(max, next)));
+                if (field.onChanging) {
+                    field.onChanging();
+                }
+            };
+        }
+
+        addStepButton(1);
+        addStepButton(-1);
+        return field;
+    }
+
+    function readLength(field) {
+        var length = Number(field.text);
         if (!isFinite(length) || length < 0.01 || length > 100) {
             alert("Enter a length between 0.01 and 100 percent.");
             return null;
@@ -2113,16 +2286,26 @@
         return length;
     }
 
-    applyLength.onClick = function () {
-        var length = readLength();
-        if (length !== null) {
-            applySelectedLength(length);
-        }
-    };
+    function addLengthControls(tab) {
+        var row = tab.add("group");
+        row.add("statictext", undefined, "Length (%)");
+        var field = addNumberField(row, "length", "100", 0.01, 100);
+        var button = row.add("button", undefined, "Apply Length");
+        button.helpTip = "Set the length of selected arrows. Use Animate Travel to move the segment.";
+        button.onClick = function () {
+            var length = readLength(field);
+            if (length !== null) {
+                applySelectedLength(length);
+            }
+        };
+        return field;
+    }
+
+    var lengthField = addLengthControls(buildTab);
     var build = buildTab.add("button", undefined, "Build Arrow");
     build.helpTip = "Select shape layers or open Bézier paths to build one arrow per path. Select Arrow Builder layers to replace their heads.";
     build.onClick = function () {
-        var length = readLength();
+        var length = readLength(lengthField);
         if (length !== null) {
             buildArrow(selectedStyle, endpoint.selection.index === 0, length);
         }
@@ -2139,17 +2322,176 @@
         removeEndpoint(false);
     };
 
-    function addAnimationField(label, initial) {
-        var row = animationTab.add("group");
+    var editLength = addLengthControls(editTab);
+    var editStatus = editTab.add("statictext", undefined, "", {truncate: "end"});
+    var editReaders = [];
+
+    function addEditSection(parent, label) {
+        var section = parent.add("panel", undefined, label);
+        section.alignChildren = ["left", "top"];
+        section.spacing = 3;
+        section.margins = [8, 15, 8, 6];
+        return section;
+    }
+
+    function formatEditNumber(value) {
+        return String(Math.round(value * 1000) / 1000);
+    }
+
+    function addEditField(row, label, propertyFor, min, max, color) {
         row.add("statictext", undefined, label);
-        var field = row.add("edittext", undefined, initial);
-        field.characters = 5;
+        var field;
+        if (color) {
+            field = row.add("edittext", undefined, "");
+            field.characters = 7;
+        } else {
+            field = addNumberField(row, label, "", min, max, function () {
+                var entry = selectedEditArrows()[0];
+                var property = entry && propertyFor(entry, false);
+                return property ? property.valueAtTime(entry.time, false) : 0;
+            });
+        }
+        var appliedText;
+        field.onChanging = field.onChange = function () {
+            var raw = field.text;
+            if (raw === appliedText) {
+                return;
+            }
+            var value;
+            if (color) {
+                if (!/^#?[0-9a-f]{6}$/i.test(raw)) {
+                    return;
+                }
+                var hex = parseInt(raw.replace("#", ""), 16);
+                value = [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 1];
+            } else {
+                value = Number(raw);
+                if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(raw) ||
+                    !isFinite(value) || value < min || value > max) {
+                    return;
+                }
+            }
+            appliedText = raw;
+            editSelectedArrows(label, function (entry) {
+                writeEditValue(propertyFor(entry, true), value, entry.time);
+            });
+        };
+        editReaders.push(function (entry) {
+            var property = entry && propertyFor(entry, false);
+            if (!property) {
+                field.text = "";
+            } else {
+                var value = property.valueAtTime(entry.time, false);
+                if (color) {
+                    var rgb = "";
+                    for (var i = 0; i < 3; i++) {
+                        var channel = Math.round(Math.max(0, Math.min(1, value[i])) * 255).toString(16);
+                        rgb += channel.length === 1 ? "0" + channel : channel;
+                    }
+                    field.text = "#" + rgb;
+                } else {
+                    field.text = formatEditNumber(value);
+                }
+            }
+            appliedText = null;
+        });
         return field;
     }
 
-    var delayField = addAnimationField("Both delay (frames)", "15");
+    function addEditMenu(row, label, choices, propertyFor) {
+        row.add("statictext", undefined, label);
+        var menu = row.add("dropdownlist", undefined, choices);
+        menu.onChange = function () {
+            if (menu.selection) {
+                var index = menu.selection.index + 1;
+                editSelectedArrows(label, function (entry) {
+                    writeEditValue(propertyFor(entry), index, entry.time);
+                });
+            }
+        };
+        editReaders.push(function (entry) {
+            var prop = entry && propertyFor(entry);
+            menu.selection = prop ? prop.valueAtTime(entry.time, false) - 1 : null;
+        });
+    }
+
+    var shaftPanel = addEditSection(editTab, "Shaft");
+    var shaftRow = shaftPanel.add("group");
+    addEditField(shaftRow, "Width", shaftEditProperty(STROKE_WIDTH), 0, Infinity);
+    addEditField(shaftRow, "Opacity %", shaftEditProperty("ADBE Vector Stroke Opacity", "Shaft - Opacity"), 0, 100);
+    addEditField(shaftPanel.add("group"), "Color", shaftEditProperty(STROKE_COLOR), 0, 0, true);
+    var capRow = shaftPanel.add("group");
+    addEditMenu(capRow, "Cap", ["Butt", "Round", "Projecting"],
+        shaftEditProperty("ADBE Vector Stroke Line Cap", "Shaft - Cap"));
+    addEditMenu(capRow, "Join", ["Miter", "Round", "Bevel"],
+        shaftEditProperty("ADBE Vector Stroke Line Join", "Shaft - Join"));
+
+    var taperPanel = addEditSection(editTab, "Taper (%)");
+    var taperColumns = taperPanel.add("group");
+    taperColumns.alignChildren = ["left", "top"];
+    var taperEnds = ["Start", "End"];
+    for (var taperIndex = 0; taperIndex < taperEnds.length; taperIndex++) {
+        var taperEnd = taperEnds[taperIndex];
+        var taperColumn = taperColumns.add("group");
+        taperColumn.orientation = "column";
+        taperColumn.alignChildren = ["left", "top"];
+        taperColumn.add("statictext", undefined, taperEnd);
+        addEditField(taperColumn.add("group"), "Length", taperEditProperty("ADBE Vector Taper " + taperEnd + " Length"), 0, 100);
+        addEditField(taperColumn.add("group"), "Width", taperEditProperty("ADBE Vector Taper " + taperEnd + " Width"), 0, 100);
+    }
+
+    function addSymbolEditPanel(row, name, atStart) {
+        var section = addEditSection(row, name);
+        var labels = ["Size", "Opacity", "Offset"];
+        for (var i = 0; i < labels.length; i++) {
+            addSymbolEditField(section, name, labels[i]);
+        }
+        var flips = section.add("group");
+        addFlipButton(flips, true, atStart);
+        addFlipButton(flips, false, atStart);
+    }
+
+    function addSymbolEditField(section, name, label) {
+        var offset = label === "Offset";
+        addEditField(section.add("group"), label + (offset ? "" : " %"), function (entry) {
+            return editEffect(entry, name + " - " + label);
+        }, offset ? -Infinity : 0, label === "Opacity" ? 100 : Infinity);
+    }
+
+    var symbolEdits = editTab.add("group");
+    symbolEdits.alignChildren = ["fill", "top"];
+    addSymbolEditPanel(symbolEdits, "Head", false);
+    addSymbolEditPanel(symbolEdits, "Tail", true);
+
+    function refreshEditControls() {
+        var arrows = selectedEditArrows();
+        var entry = arrows[0];
+        editStatus.text = !entry ? "Select an Arrow Builder layer." :
+            (arrows.length > 1 ? "Showing first arrow; edits affect all selected." : "");
+        var length = entry && editEffect(entry, SHAFT_LENGTH_CONTROL);
+        editLength.text = length ? formatEditNumber(length.valueAtTime(entry.time, false)) : "100";
+        for (var i = 0; i < editReaders.length; i++) {
+            editReaders[i](entry);
+        }
+    }
+
+    var refreshEdit = editTab.add("button", undefined, "Read Selection");
+    refreshEdit.onClick = refreshEditControls;
+    tabs.onChange = function () {
+        if (tabs.selection === editTab) {
+            refreshEditControls();
+        }
+    };
+
+    function addAnimationField(label, initial, max, wholeNumber) {
+        var row = animationTab.add("group");
+        row.add("statictext", undefined, label);
+        return addNumberField(row, label, initial, 0, max, null, wholeNumber);
+    }
+
+    var delayField = addAnimationField("Both delay (frames)", "15", Infinity, true);
     delayField.helpTip = "Delay measured from the start of the head animation.";
-    var remainingField = addAnimationField("Shaft remaining (%)", "0");
+    var remainingField = addAnimationField("Shaft remaining (%)", "0", 100);
     remainingField.helpTip = "Amount left at the head after a tail wipe. Zero hides the shaft and both symbols.";
 
     function addAnimationButton(label, action) {

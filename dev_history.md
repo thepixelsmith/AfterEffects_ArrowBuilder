@@ -2,6 +2,13 @@
 
 Arrow Builder was created on November 29, 2026. This history follows the `Modification number` in `Arrow Builder.jsx` within version 1.0. Entries group related revisions and record user-visible features, workflow changes, and interface updates.
 
+## December 16, 2026 · Modifications 63–65 · Live arrow editing
+
+- Renamed **Build & Edit** to **Build** and added an **Edit** tab between **Build** and **Animate**.
+- Added live edits for shaft, taper, head, and tail properties on selected arrows. Added **Read Selection** to load the first selected arrow’s values and duplicated flip and **Apply Length** controls on **Edit**.
+- Arranged percentage taper controls with Start on the left and End on the right. Head and tail scale with their respective tapered shaft widths.
+- Added triangle step buttons to numeric fields. A click steps by one unit, and Shift-click steps by ten.
+
 ## December 15, 2026 · Modification 62 · Fixed-length arrow travel
 
 - Added **Length (%)** to **Build & Edit** for new arrows and **Apply Length** for existing arrows.

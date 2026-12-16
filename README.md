@@ -1,7 +1,7 @@
 # Arrow Builder for After Effects
 
 **Created** November 29, 2026  
-**Last updated** December 15, 2026
+**Last updated** December 16, 2026
 
 Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head and tail can follow the path as the shaft draws on or wipes away.
 
@@ -11,7 +11,7 @@ Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into ed
 - Choose from 39 built-in styles across two three-column icon grids, or use an artwork layer in the current composition as a custom head.
 - Attach custom heads at the artwork’s Anchor Point, size them relative to the shaft, and link their Fill to the shaft’s stroke color.
 - Apply, replace, flip, or remove head and tail artwork independently across multiple arrow layers.
-- Use the **Build & Edit** tab for artwork and the **Animate** tab for animation presets.
+- Use **Build** for artwork, **Edit** for live adjustments, and **Animate** for animation presets.
 - Draw on the shaft with the head, wipe it away with the tail, or combine both with a frame delay and an adjustable shaft remainder.
 - Move a fixed-length arrow segment along the full path with its head and tail attached.
 - Adjust size, opacity, offsets, and stroke cap and join in Effect Controls.
@@ -23,12 +23,12 @@ Download [Arrow Builder.jsx](Arrow%20Builder.jsx) and place it in your After Eff
 ## Build and edit arrows
 
 1. Select one or more shape layers, or explicitly select the Bézier paths you want.
-2. In **Build & Edit**, choose **Tail** or **Head** under **Apply to**, select a style icon, and click **Build Arrow**. For each selected shape layer, Arrow Builder uses its explicitly selected paths when present. Otherwise, it builds an arrow for every open Bézier path in its Contents, including nested groups. Closed paths are skipped.
+2. In **Build**, choose **Tail** or **Head** under **Apply to**, select a style icon, and click **Build Arrow**. For each selected shape layer, Arrow Builder uses its explicitly selected paths when present. Otherwise, it builds an arrow for every open Bézier path in its Contents, including nested groups. Closed paths are skipped.
 3. In **Effect Controls**, **Progress** appears first, followed by the **Shaft**, **Tail**, and **Head** controls. The size sliders default to 100% and scale relative to the shaft width.
 
 Arrow Builder builds from the bottom of each source layer’s Contents upward. In a single-source build, the bottommost eligible path becomes the topmost new arrow layer with the suffix `_01`, followed by `_02`, `_03`, and so on.
 
-Partial builds keep unconverted artwork visible. If After Effects cannot hide a converted source path individually, the panel reports that the original path remains visible. **Delete Last Build** is available on both tabs. It removes the latest batch and restores source visibility.
+Partial builds keep unconverted artwork visible. If After Effects cannot hide a converted source path individually, the panel reports that the original path remains visible. **Delete Last Build** is available on **Build** and **Animate**. It removes the latest batch and restores source visibility.
 
 To change an existing arrow, select one or more Arrow Builder layers, choose which endpoint to edit and a style, then click **Build Arrow**. **Head** is selected by default. The tail stays at the beginning of the path until a tail wipe animates it. Use **Tail - Size** and **Tail - Opacity** to adjust it independently. **Tail - Offset** and **Head - Offset** shift artwork along the local path direction. Positive values move forward and negative values move backward.
 
@@ -50,9 +50,19 @@ Each group is alphabetized, and Triangle is selected by default. **Apply to** le
 2. Select the shaft paths or the Arrow Builder layers to update. Choose **Tail** or **Head**, select **Custom Arrowhead…**, click **Build Arrow**, and pick the artwork layer.
 3. Arrow Builder duplicates the artwork for each arrow and turns off the original layer’s visibility. Adjust **Head - Size** for the head or **Tail - Size** for the tail. Both default to 100%, and the companion layer’s **Fill** follows the shaft stroke color.
 
+## Edit selected arrows
+
+Open **Edit** and select one or more unlocked Arrow Builder layers. **Read Selection** refreshes the fields from the first selected arrow. Changes to the styling fields apply to all selected, unlocked arrows as you enter them.
+
+- **Shaft** includes width, opacity, color as a six-digit hex value, cap, and join.
+- **Taper (%)** shows Start on the left and End on the right. Each side has Length and Width controls. When taper length is above zero, the tail or head scales in proportion to the shaft width at that endpoint. Existing arrows get this scale link when you edit their taper in the panel.
+- **Head** and **Tail** each have size, opacity, offset, and horizontal and vertical flip buttons. Flip and **Apply Length** are also available on **Build**.
+
+Click a numeric field’s up or down triangle to adjust by one unit. Shift-click to adjust by ten. You can also type values directly.
+
 ## Move a fixed-length arrow along a path
 
-1. In **Build & Edit**, set **Length (%)** before building a new arrow. To resize existing arrows, select their Arrow Builder layers and click **Apply Length**. The field defaults to 100%.
+1. In **Build**, set **Length (%)** before building a new arrow. To resize existing arrows, select their Arrow Builder layers and click **Apply Length**. The field defaults to 100%.
 2. Choose artwork for each endpoint with **Apply to → Head / Tail**.
 3. In **Animate**, click **Animate Travel**. This creates editable **Progress** keyframes one second apart, starting at each layer’s In Point.
 
