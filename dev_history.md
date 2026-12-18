@@ -2,6 +2,11 @@
 
 Arrow Builder was created on November 29, 2026. This history follows the `Modification number` in `Arrow Builder.jsx` within version 1.0. Entries group related revisions and record user-visible features, workflow changes, and interface updates.
 
+## December 17, 2026 · Modification 66 · Animation duration and direction
+
+- Added **Duration (seconds)** to the **Animate** tab. Each preset uses the entered duration, and **Animate Both** applies it separately to the head and tail while retaining the frame delay.
+- Added a **Forward / Reverse** direction selector. Reverse starts motion at the opposite end of the shaft while keeping the head and tail oriented along the path.
+
 ## December 16, 2026 · Modifications 63–65 · Live arrow editing
 
 - Renamed **Build & Edit** to **Build** and added an **Edit** tab between **Build** and **Animate**.

@@ -1,7 +1,7 @@
 # Arrow Builder for After Effects
 
 **Created** November 29, 2026  
-**Last updated** December 16, 2026
+**Last updated** December 17, 2026
 
 Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into editable arrows. Each arrow gets its own shape layer, and its head and tail can follow the path as the shaft draws on or wipes away.
 
@@ -14,6 +14,7 @@ Arrow Builder is a dockable ScriptUI panel that turns open Bézier paths into ed
 - Use **Build** for artwork, **Edit** for live adjustments, and **Animate** for animation presets.
 - Draw on the shaft with the head, wipe it away with the tail, or combine both with a frame delay and an adjustable shaft remainder.
 - Move a fixed-length arrow segment along the full path with its head and tail attached.
+- Set animation duration and choose forward or reverse motion before applying a preset.
 - Adjust size, opacity, offsets, and stroke cap and join in Effect Controls.
 
 ## Install
@@ -64,13 +65,15 @@ Click a numeric field’s up or down triangle to adjust by one unit. Shift-click
 
 1. In **Build**, set **Length (%)** before building a new arrow. To resize existing arrows, select their Arrow Builder layers and click **Apply Length**. The field defaults to 100%.
 2. Choose artwork for each endpoint with **Apply to → Head / Tail**.
-3. In **Animate**, click **Animate Travel**. This creates editable **Progress** keyframes one second apart, starting at each layer’s In Point.
+3. In **Animate**, click **Animate Travel**. This creates editable **Progress** keyframes at the chosen duration, starting at each layer’s In Point.
 
 A 25% arrow starts across 0–25% of the path and ends across 75–100%. The shaft stays the same length while both symbols follow the path. Adjust **Shaft - Length** in Effect Controls to resize a travel segment.
 
 ## Animate arrows
 
-Open the **Animate** tab and select one or more unlocked Arrow Builder layers. Each motion runs for one second. The head and tail-only presets start at each layer’s In Point. Choosing another preset replaces the previous preset’s keyframes.
+Open **Animate** and select one or more unlocked Arrow Builder layers. Set **Duration (seconds)** and **Direction**, then click a preset. Duration defaults to one second. **Forward** follows the shaft’s original direction. **Reverse** starts from the opposite end and reorients the symbols along the path. Reverse requires a shaft path that Arrow Builder can link with its direction expression.
+
+Motion starts at each layer’s In Point. In **Animate Both**, the head and tail each use the specified duration, and the tail starts after the separate frame delay. Choosing another preset replaces the previous preset’s keyframes.
 
 | Button | Behavior |
 | --- | --- |

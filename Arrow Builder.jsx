@@ -1,7 +1,7 @@
 // Arrow Builder.jsx
 // Creation date: 2026-11-29
 // Version: 1.0
-// Modification number: 65
+// Modification number: 66
 //
 // Features
 // - Dockable After Effects ScriptUI panel with a floating palette fallback.
@@ -62,6 +62,12 @@
     var HEAD_POSITION = "ADBE Vector Position";
     var HEAD_ROTATION = "ADBE Vector Rotation";
     var HEAD_OPACITY = "ADBE Vector Group Opacity";
+    var REVERSE_PATH_EXPRESSION = [
+        "// Arrow Builder: Reverse direction",
+        "thisProperty.createPath(thisProperty.points().reverse(),",
+        "    thisProperty.outTangents().reverse(), thisProperty.inTangents().reverse(),",
+        "    thisProperty.isClosed());"
+    ].join("\n");
     var PROGRESS = 'clamp(effect("Progress")(1), 0, 100)';
     var HEAD_PROGRESS_CONTROL = "Head - Progress";
     var TAIL_PROGRESS_CONTROL = "Tail - Progress";
@@ -1416,8 +1422,8 @@
         }
     }
 
-    function animateShaft(trim, start) {
-        writeLinearKeys(trim.property(TRIM_END), [start, start + 1], [0, 100]);
+    function animateShaft(trim, start, duration) {
+        writeLinearKeys(trim.property(TRIM_END), [start, start + duration], [0, 100]);
     }
 
     function ensureTrim(arrow, trim) {
@@ -1478,7 +1484,36 @@
         }
     }
 
-    function animateArrow(action, name, delayFrames, remaining) {
+    function setAnimationDirection(arrow, reverse) {
+        var path = arrow.shaft.property("Shaft Path").property(PATH);
+        if (!reverse) {
+            if (path.expression === REVERSE_PATH_EXPRESSION) {
+                path.expression = "";
+            }
+            return;
+        }
+
+        if (path.expression && path.expression !== REVERSE_PATH_EXPRESSION) {
+            throw new Error("The shaft path already has a custom expression.");
+        }
+        if (!path.canSetExpression) {
+            throw new Error("This shaft path cannot be reversed with an expression.");
+        }
+        var previous = path.expression;
+        var wasEnabled = path.expressionEnabled;
+        path.expression = REVERSE_PATH_EXPRESSION;
+        path.expressionEnabled = true;
+        if (path.expressionError) {
+            var error = path.expressionError;
+            path.expression = previous;
+            if (previous) {
+                path.expressionEnabled = wasEnabled;
+            }
+            throw new Error(error);
+        }
+    }
+
+    function animateArrow(action, name, delayFrames, remaining, duration, reverse) {
         var comp = app.project.activeItem;
         var selection = comp instanceof CompItem ? comp.selectedLayers : [];
         var arrows = [];
@@ -1505,7 +1540,11 @@
                 var entry = arrows[i];
                 try {
                     migrateControls(entry.layer);
-                    applyArrowAnimation(entry.layer, entry.arrow, action, (delayFrames || 0) * comp.frameDuration, remaining);
+                    if (action !== "reset") {
+                        setAnimationDirection(entry.arrow, reverse);
+                    }
+                    applyArrowAnimation(entry.layer, entry.arrow, action, (delayFrames || 0) * comp.frameDuration,
+                        remaining, duration);
                     orderControls(entry.layer);
                 } catch (error) {
                     failures.push(entry.layer.name + ": " + error.toString());
@@ -1519,7 +1558,7 @@
         }
     }
 
-    function applyArrowAnimation(layer, arrow, action, delay, remaining) {
+    function applyArrowAnimation(layer, arrow, action, delay, remaining, duration) {
         var trim = arrow.shaft.property(TRIM);
         var effects = layer.property("ADBE Effect Parade");
         var progress = effects.property("Progress").property(1);
@@ -1545,7 +1584,7 @@
         if (headProgress) {
             var headSlider = headProgress.property(1);
             if (action === "head") {
-                writeLinearKeys(headSlider, [start, start + 1], [0, 100]);
+                writeLinearKeys(headSlider, [start, start + duration], [0, 100]);
             } else {
                 headSlider.expression = "";
                 removeKeys(headSlider);
@@ -1562,7 +1601,7 @@
             remainingSlider.setValue(remaining);
             ensureSlider(effects, TAIL_PROGRESS_CONTROL, 0);
             var tailStart = start + delay;
-            writeLinearKeys(effects.property(TAIL_PROGRESS_CONTROL).property(1), [tailStart, tailStart + 1], [0, 100]);
+            writeLinearKeys(effects.property(TAIL_PROGRESS_CONTROL).property(1), [tailStart, tailStart + duration], [0, 100]);
         } else {
             var tail = effects.property(TAIL_PROGRESS_CONTROL);
             if (tail) {
@@ -1579,9 +1618,9 @@
         trim = restoreProgressLinks(arrow, trim, effects, headDriver, wipe, travel);
 
         if (action === "progress" || action === "both" || action === "travel") {
-            writeLinearKeys(effects.property("Progress").property(1), [start, start + 1], [0, 100]);
+            writeLinearKeys(effects.property("Progress").property(1), [start, start + duration], [0, 100]);
         } else if (action === "shaft") {
-            animateShaft(trim, start);
+            animateShaft(trim, start, duration);
         }
     }
 
@@ -2483,20 +2522,33 @@
         }
     };
 
-    function addAnimationField(label, initial, max, wholeNumber) {
+    function addAnimationField(label, initial, min, max, wholeNumber) {
         var row = animationTab.add("group");
         row.add("statictext", undefined, label);
-        return addNumberField(row, label, initial, 0, max, null, wholeNumber);
+        return addNumberField(row, label, initial, min, max, null, wholeNumber);
     }
 
-    var delayField = addAnimationField("Both delay (frames)", "15", Infinity, true);
+    var durationField = addAnimationField("Duration (seconds)", "1", 0.01, Infinity);
+    durationField.helpTip = "Duration of each animated motion. Animate Both uses this duration for the head and tail.";
+    var directionRow = animationTab.add("group");
+    directionRow.add("statictext", undefined, "Direction");
+    var animationDirection = directionRow.add("dropdownlist", undefined, ["Forward", "Reverse"]);
+    animationDirection.selection = 0;
+    animationDirection.helpTip = "Forward follows the shaft from its original start. Reverse starts at its opposite end.";
+
+    var delayField = addAnimationField("Both delay (frames)", "15", 0, Infinity, true);
     delayField.helpTip = "Delay measured from the start of the head animation.";
-    var remainingField = addAnimationField("Shaft remaining (%)", "0", 100);
+    var remainingField = addAnimationField("Shaft remaining (%)", "0", 0, 100);
     remainingField.helpTip = "Amount left at the head after a tail wipe. Zero hides the shaft and both symbols.";
 
     function addAnimationButton(label, action) {
         var button = animationTab.add("button", undefined, label);
         button.onClick = function () {
+            var duration = Number(durationField.text);
+            if (action !== "reset" && (!isFinite(duration) || duration < 0.01)) {
+                alert("Enter a duration of at least 0.01 seconds.");
+                return;
+            }
             var delay = 0;
             var remaining = 0;
             if (action === "both") {
@@ -2513,7 +2565,7 @@
                     return;
                 }
             }
-            animateArrow(action, label, delay, remaining);
+            animateArrow(action, label, delay, remaining, duration, animationDirection.selection.index === 1);
         };
     }
 
